@@ -89,6 +89,8 @@ class GumtreeAdapter:
         # The browser opens on first use, so only the site being searched has a window open
         self._browser_args = dict(profile_dir=profile_dir, headless=headless)
         self._b = None
+        self.debug_dir: Path | None = None   # set by the CLI; the first empty search saves a snapshot there
+        self._snapshot_saved = False
         self.distance = distance_miles
         self.category = category
         self._consented = False
@@ -103,7 +105,9 @@ class GumtreeAdapter:
         self.b.goto(search_url(query, area, self.distance, self.category), wait_selector="a[href*='/p/']")
         self._consent()
         self.b.scroll(2)
-        return parse_cards(self.b.cards("a[href*='/p/']"))
+        cards = self.b.cards("a[href*='/p/']")
+        self._maybe_snapshot(cards, query, area)
+        return parse_cards(cards)
 
     def details(self, listing: Listing) -> Listing:
         if getattr(self, "gone", False):
@@ -122,6 +126,16 @@ class GumtreeAdapter:
         if GONE.search(page.get("text", "")) or "/p/" not in page.get("url", ""):
             return False
         return True
+
+    def _maybe_snapshot(self, cards: list, query: str, area: Area, force: bool = False) -> None:
+        if (cards and not force) or self.debug_dir is None or (self._snapshot_saved and not force):
+            return
+        self._snapshot_saved = True
+        import datetime
+        import logging
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        path = self.b.snapshot(self.debug_dir / f"{self.name}-{stamp}", cards, note=f"{query!r} near {area.name}")
+        logging.getLogger(__name__).warning("%s: no listings found; saved what the browser saw to %s", self.name, path)
 
     @property
     def b(self):

@@ -49,6 +49,7 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
         n = 0
         total = sum(len(p.queries[: ad.max_queries_per_product]) for p in cfg.products) * len(cfg.areas)
         log.info("%s: starting %d searches", ad.name, total)
+        done = 0
         for product in cfg.products:
             for query in product.queries[: ad.max_queries_per_product]:
                 for area in cfg.areas:
@@ -64,6 +65,14 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
                             ad.gone = True
                         continue
                     log.info("%s: %r near %s: %d listings", ad.name, query, area.name, len(results))
+                    done += 1
+                    if hasattr(ad, "_b") and n + len(results) == 0 and done >= 3:
+                        # Three empty searches in a row from the start: the site is blocking us or its
+                        # page has changed. Skip the rest rather than spend minutes on it.
+                        log.warning("%s: nothing found in the first 3 searches; skipping it today "
+                                    "(see ~/.sagasu/debug for what the browser saw)", ad.name)
+                        stats.errors.setdefault(ad.name, "no listings found in the first 3 searches")
+                        ad.gone = True
                     for l in results:
                         l.product = l.product or product.name   # the search that found it, as a hint
                         l.area = l.area or area.name

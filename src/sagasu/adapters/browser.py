@@ -169,6 +169,33 @@ class Browser:
     def meta(self) -> dict[str, Any]:
         return self.page.evaluate(META_JS)
 
+    def snapshot(self, folder: Path, cards: list[dict[str, Any]] | None = None, note: str = "") -> Path:
+        """Save what the browser sees (screenshot, HTML, URL, cards found) for troubleshooting."""
+        import json
+        folder.mkdir(parents=True, exist_ok=True)
+        info: dict[str, Any] = {"note": note}
+        try:
+            info["tabs"] = [pg.url for pg in self.ctx.pages]
+        except Exception:
+            pass
+        try:
+            info["url"] = self.page.url
+            info["title"] = self.page.title()
+            self.page.screenshot(path=str(folder / "screenshot.png"), full_page=True, timeout=15000)
+        except Exception as e:
+            info["screenshot_error"] = str(e)
+        try:
+            (folder / "page.html").write_text(self.page.content())
+            info["text_start"] = self.page.evaluate("() => document.body ? document.body.innerText.slice(0, 3000) : ''")
+            info["links"] = self.page.evaluate(
+                "() => [...document.querySelectorAll('a[href]')].slice(0, 80).map(a => a.getAttribute('href'))")
+        except Exception as e:
+            info["html_error"] = str(e)
+        info["cards_found"] = len(cards or [])
+        info["first_cards"] = (cards or [])[:5]
+        (folder / "info.json").write_text(json.dumps(info, indent=2, ensure_ascii=False))
+        return folder
+
     def close(self) -> None:
         if self._pw is None:
             return

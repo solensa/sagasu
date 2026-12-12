@@ -86,6 +86,8 @@ class FacebookAdapter:
         # The browser opens on first use, so only the site being searched has a window open
         self._browser_args = dict(profile_dir=profile_dir, headless=headless, min_delay=6, max_delay=14)
         self._b = None
+        self.debug_dir: Path | None = None   # set by the CLI; the first empty search saves a snapshot there
+        self._snapshot_saved = False
         self.radius = radius_km
         self.blocked = False
 
@@ -102,6 +104,7 @@ class FacebookAdapter:
         self.b.scroll(3)
         self._dismiss()
         cards = self.b.cards("a[href*='/marketplace/item/']")
+        self._maybe_snapshot(cards, query, area)
         if not cards and LOGIN_WALL.search(self.b.meta().get("text", "")):
             self.blocked = True
         return parse_cards(cards)
@@ -126,6 +129,16 @@ class FacebookAdapter:
         if LOGIN_WALL.search(page.get("text", "")) and "/marketplace/item/" not in page.get("url", ""):
             return None
         return True
+
+    def _maybe_snapshot(self, cards: list, query: str, area: Area, force: bool = False) -> None:
+        if (cards and not force) or self.debug_dir is None or (self._snapshot_saved and not force):
+            return
+        self._snapshot_saved = True
+        import datetime
+        import logging
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        path = self.b.snapshot(self.debug_dir / f"{self.name}-{stamp}", cards, note=f"{query!r} near {area.name}")
+        logging.getLogger(__name__).warning("%s: no listings found; saved what the browser saw to %s", self.name, path)
 
     @property
     def b(self):

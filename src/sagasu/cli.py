@@ -53,6 +53,9 @@ def build_adapters(cfg: config_mod.Config, headless: bool, fb_profile: str = "pu
         f = src.get("facebook", {})
         start("facebook", lambda: FacebookAdapter(HOME / "profiles" / f"facebook-{fb_profile}",
                                                   int(f.get("radius_km", 50)), headless=headless))
+    for a in adapters:
+        if hasattr(a, "debug_dir"):
+            a.debug_dir = HOME / "debug"
     return adapters
 
 
@@ -189,6 +192,42 @@ def cmd_facebook_login(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_debug(args: argparse.Namespace) -> int:
+    """Run one search on one site in a visible browser and save what it saw."""
+    cfg = config_mod.load(args.config)
+    product = (args.product and cfg.product(args.product)) or cfg.products[0]
+    area = next((a for a in cfg.areas if a.name.lower() == (args.area or "").lower()), cfg.areas[0])
+    query = args.query or product.queries[0]
+    if args.site == "gumtree":
+        from .adapters.gumtree import GumtreeAdapter
+        ad = GumtreeAdapter(HOME / "profiles" / "public", headless=args.headless)
+    else:
+        from .adapters.facebook import FacebookAdapter
+        ad = FacebookAdapter(HOME / "profiles" / "facebook-public", headless=args.headless)
+    ad.debug_dir = HOME / "debug"
+    print(f"Searching {args.site} for {query!r} near {area.name}...")
+    results, error = [], None
+    try:
+        results = ad.search(product, query, area)
+    except Exception as e:
+        error = e
+    try:
+        if results or error or not ad._snapshot_saved:
+            ad._maybe_snapshot([], query, area, force=True)
+    except Exception as e:
+        print(f"Couldn't save a snapshot: {e}")
+    folder = (sorted((HOME / "debug").glob(f"{args.site}-*")) or [None])[-1]
+    ad.close()
+    if error:
+        print(f"The search failed: {str(error).splitlines()[0]}")
+    print(f"Found {len(results)} listings.")
+    for l in results[:5]:
+        print(f"  £{l.price}  {l.title}  ({l.location_text})")
+    print(f"\nSaved a screenshot, the page's HTML and notes to:\n  {folder}\n"
+          "If something looks wrong, send the screenshot.png and info.json from that folder.")
+    return 0
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     """Write a report from sample data, to check the page on your phone without searching."""
     from .demo import demo_payload
@@ -212,6 +251,14 @@ def main(argv: list[str] | None = None) -> int:
     r.set_defaults(fn=cmd_run)
     sub.add_parser("facebook-login", help="save a Facebook login for the fallback").set_defaults(fn=cmd_facebook_login)
     sub.add_parser("demo", help="write a sample report").set_defaults(fn=cmd_demo)
+    d = sub.add_parser("debug", help="run one search on one site and save what the browser saw")
+    d.add_argument("site", choices=["gumtree", "facebook"])
+    d.add_argument("--query")
+    d.add_argument("--product")
+    d.add_argument("--area")
+    d.add_argument("--config", default=os.environ.get("SAGASU_CONFIG", "config.yaml"))
+    d.add_argument("--headless", action="store_true", help="no visible window")
+    d.set_defaults(fn=cmd_debug)
     args = p.parse_args(argv)
     HOME.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
