@@ -173,7 +173,7 @@ def test_facebook_listing_without_usable_location_is_dropped(tmp_path):
         Listing("facebook", "50", "u", "Teak side table", 30, "Somewhere Unknown"),
         Listing("facebook", "51", "u", "Teak side table retro", 30, "Brockenhurst"),
     ])
-    gt = FakeAdapter("gumtree", [Listing("gumtree", "60", "u", "Teak side table", 30, "Nowhere")])
+    gt = FakeAdapter("gumtree", [Listing("gumtree", "60", "u", "Mid century console table", 90, "Nowhere")])
     todays, _ = run(cfg, DB(tmp_path / "s.db"), [fb, gt], FakeGeo(), lookup=None)
     assert sorted(l.id for l in todays) == ["facebook:51", "gumtree:60"]
 
