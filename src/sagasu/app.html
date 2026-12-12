@@ -103,9 +103,11 @@ nav a[aria-current="page"]{font-weight:700;color:var(--indigo);border-top-color:
   header .brand-row .brand{display:none}
   header .brand-row{justify-content:flex-end;margin-bottom:-28px}
   h1{font-size:34px;padding-right:200px}
-  main{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;padding:20px 0;align-items:start}
+  main{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;padding:20px 0;align-items:stretch}
   main > .empty, main > .foot, main > .banner, main > .stack{grid-column:1/-1}
-  article{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  article{border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+  article .body{flex:1}
+  article .actions{margin-top:auto}
   .empty{border:1px solid var(--line);border-radius:8px}
   main > .row{border:1px solid var(--line);border-radius:8px}
   .stack{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
@@ -205,7 +207,8 @@ function card(l) {
   const tags = [];
   if (l.retail && l.retail.saving) tags.push(`<span class="tag good">Save £${l.retail.saving} · ${l.retail.saving_pct}%</span>`);
   if (l.price_drop_from) tags.push(`<span class="was">${gbp(l.price_drop_from)}</span><span class="tag heads">Price dropped £${Math.round(l.price_drop_from - l.price)}</span>`);
-  const dist = l.distance_km != null ? ` · ${Math.round(l.distance_km)} km${l.area && !String(l.location_text).includes(l.area) ? " from " + esc(l.area) : ""}` : (l.area ? ` · near ${esc(l.area)}` : "");
+  const placeIsArea = l.area && String(l.location_text || "").trim().toLowerCase() === String(l.area).toLowerCase();
+  const dist = placeIsArea ? " · exact spot not given" : l.distance_km != null ? ` · ${Math.round(l.distance_km)} km${l.area && !String(l.location_text).includes(l.area) ? " from " + esc(l.area) : ""}` : (l.area ? ` · near ${esc(l.area)}` : "");
   const cond = (l.condition_issues || []).length
     ? `<span class="warn">${esc(l.condition_issues.join(", ").replace(/^./, (c) => c.toUpperCase()))}</span>`
     : `<span>${esc(l.condition_label || "No issues mentioned")}</span>`;
