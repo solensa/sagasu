@@ -165,3 +165,34 @@ def test_pipeline_end_to_end(tmp_path):
     fb.listings[0].price = 50
     todays3, _ = run(cfg, db, [fb, gt], FakeGeo(), lookup=None, statuses={"facebook:1": "dismissed"})
     assert todays3 == []
+
+
+def test_facebook_listing_without_usable_location_is_dropped(tmp_path):
+    cfg = config_mod.load(ROOT / "config.yaml")
+    fb = FakeAdapter("facebook", [
+        Listing("facebook", "50", "u", "Teak side table", 30, "Somewhere Unknown"),
+        Listing("facebook", "51", "u", "Teak side table retro", 30, "Brockenhurst"),
+    ])
+    gt = FakeAdapter("gumtree", [Listing("gumtree", "60", "u", "Teak side table", 30, "Nowhere")])
+    todays, _ = run(cfg, DB(tmp_path / "s.db"), [fb, gt], FakeGeo(), lookup=None)
+    assert sorted(l.id for l in todays) == ["facebook:51", "gumtree:60"]
+
+
+def test_retail_lookup_switches_off_without_credentials(tmp_path, caplog):
+    from types import SimpleNamespace
+    from sagasu import retail
+
+    class NoAuth:
+        calls = 0
+
+        def create(self, **kw):
+            NoAuth.calls += 1
+            raise TypeError("Could not resolve authentication method. Expected one of api_key")
+
+    lk = retail.ClaudeLookup.__new__(retail.ClaudeLookup)
+    lk.client = SimpleNamespace(beta=SimpleNamespace(messages=NoAuth()))
+    lk.db, lk.model, lk.remaining, lk.spent_usd, lk.lookups = DB(tmp_path / "t.db"), "m", 8, 0.0, 0
+    for i in range(3):
+        l = Listing("ebay", str(i), "u", f"Habitat shelf {i}", 20, brand="Habitat", brand_kind="current")
+        assert retail.compare(l, {"table": []}, lk) is None
+    assert NoAuth.calls == 1 and lk.remaining == 0

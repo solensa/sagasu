@@ -16,6 +16,11 @@ from .retail import ClaudeLookup, compare
 log = logging.getLogger(__name__)
 
 
+# Facebook (logged out) also shows items that ship from anywhere in the UK, so a
+# listing from it must have a location we can place inside one of your areas.
+UNRESTRICTED_SOURCES = {"facebook"}
+
+
 @dataclass
 class RunStats:
     searched: dict[str, int] = field(default_factory=dict)      # source -> listings returned
@@ -50,6 +55,7 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
         total = sum(len(p.queries[: ad.max_queries_per_product]) for p in cfg.products) * len(cfg.areas)
         log.info("%s: starting %d searches", ad.name, total)
         done = 0
+        by_area: dict[str, dict[str, set[str]]] = {}
         for product in cfg.products:
             for query in product.queries[: ad.max_queries_per_product]:
                 for area in cfg.areas:
@@ -65,6 +71,12 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
                             ad.gone = True
                         continue
                     log.info("%s: %r near %s: %d listings", ad.name, query, area.name, len(results))
+                    ids = {l.id for l in results}
+                    for other_area, other_ids in by_area.get(query, {}).items():
+                        if ids and len(ids & other_ids) > 0.8 * len(ids):
+                            log.warning("%s: results near %s are almost the same as near %s, so the site may be "
+                                        "ignoring the location", ad.name, area.name, other_area)
+                    by_area.setdefault(query, {})[area.name] = ids
                     done += 1
                     if hasattr(ad, "_b") and n + len(results) == 0 and done >= 3:
                         # Three empty searches in a row from the start: the site is blocking us or its
@@ -111,6 +123,7 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
 
     # 3. Distance: geocode the town or postcode, keep only listings inside an area's radius
     kept: list[Listing] = []
+    dropped_far = 0
     for l in candidates:
         if geocoder and (l.lat is None or l.lon is None):
             loc = geocoder.locate(postcode=l.postcode, place=l.location_text)
@@ -120,10 +133,14 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
         if near:
             l.area, l.distance_km = near[0], round(near[1], 1)
             kept.append(l)
-        elif l.lat is None:
-            # Unknown location: keep it (the search was already radius-limited) but flag the distance as unknown
+        elif l.lat is None and l.source not in UNRESTRICTED_SOURCES:
+            # Unknown location: keep it (the site's own search was radius-limited) but flag the distance as unknown
             l.distance_km = None
             kept.append(l)
+        else:
+            dropped_far += 1
+    if dropped_far:
+        log.info("dropped %d listings outside your areas or with no usable location", dropped_far)
     stats.matched = len(kept)
 
     # 4. Store, spot new listings and price drops; skip dismissed, sold and duplicates

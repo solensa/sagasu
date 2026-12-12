@@ -97,7 +97,13 @@ class ClaudeLookup:
         try:
             result = self._ask(listing)
         except Exception as e:  # network, auth, refusal: skip, don't fail the run
-            log.warning("retail lookup failed for %s: %s", listing.id, e)
+            if "authentication" in str(e).lower() or type(e).__name__ in ("AuthenticationError", "PermissionDeniedError"):
+                log.info("Retail price lookups are off: no Claude API key or sign-in found "
+                         "(set ANTHROPIC_API_KEY in .env, or run `ant auth login`).")
+                self.remaining = 0
+                self.lookups -= 1
+            else:
+                log.warning("retail lookup failed for %s: %s", listing.id, e)
             return None
         self.db.kv_put(key, result)
         return result
