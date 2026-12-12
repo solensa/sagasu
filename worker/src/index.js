@@ -237,10 +237,10 @@ async function handle(req, env) {
   return json({ error: "not found" }, 404);
 }
 
-// Daily tidy-up: photos older than 45 days that aren't on the shortlist, and old listings
+// Daily tidy-up: photos older than 30 days that aren't on the shortlist, and old listings
 async function cleanup(env) {
   const keep = new Set((await env.DB.prepare("SELECT id FROM listings WHERE status='shortlisted'").all()).results.map((r) => r.id));
-  await photos.cleanup(env, keep, Date.now() - 45 * 86400e3);
+  await photos.cleanup(env, keep, Date.now() - 30 * 86400e3);
   await env.DB.prepare("DELETE FROM listings WHERE status IN ('new','reported','sold') AND updated_at < datetime('now','-90 days')").run();
 }
 
