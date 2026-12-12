@@ -4,8 +4,31 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 
-command -v python3 >/dev/null || { echo "Install Python 3.11+ first (https://www.python.org/downloads/)"; exit 1; }
-python3 -m venv .venv
+# Find the newest Python 3.11+ (macOS's own python3 is 3.9, which is too old)
+PY=""
+for v in 3.14 3.13 3.12 3.11; do
+  for c in "python$v" "/opt/homebrew/bin/python$v" "/usr/local/bin/python$v" \
+           "/Library/Frameworks/Python.framework/Versions/$v/bin/python$v"; do
+    if command -v "$c" >/dev/null 2>&1; then PY="$(command -v "$c")"; break 2; fi
+  done
+done
+if [ -z "$PY" ] && command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+  PY="$(command -v python3)"
+fi
+if [ -z "$PY" ]; then
+  echo "Sagasu needs Python 3.11 or newer, and this Mac only has $(python3 --version 2>&1 || echo 'no Python')."
+  echo "Install Python 3.12 from https://www.python.org/downloads/macos/ (or: brew install python@3.12),"
+  echo "then run this script again."
+  exit 1
+fi
+echo "Using $PY ($("$PY" --version))"
+
+# Rebuild the environment if an earlier attempt made it with an older Python
+if [ -x .venv/bin/python ] && ! .venv/bin/python -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+  echo "Removing an old .venv made with $(.venv/bin/python --version)"
+  rm -rf .venv
+fi
+"$PY" -m venv .venv
 .venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q -e .
 # Sagasu uses your installed Google Chrome if there is one; this is the fallback browser.

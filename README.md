@@ -23,7 +23,7 @@ The collector has to run on your Mac. Facebook and Gumtree block cloud servers b
 
 ## Setup (about 30 minutes, once)
 
-You need a Mac with Python 3.11 or newer, Node.js and Google Chrome.
+You need a Mac with Python 3.11 or newer (macOS's built-in Python 3.9 is too old: install 3.12 from [python.org](https://www.python.org/downloads/macos/)), Node.js and Google Chrome.
 
 ### 1. Get the code and install it
 
