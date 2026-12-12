@@ -41,21 +41,47 @@ META_JS = """
 """
 
 
+# Playwright's sync API allows one running instance per thread, so every
+# Browser shares it; it stops when the last Browser closes.
+_pw = None
+_pw_users = 0
+
+
+def _playwright():
+    global _pw, _pw_users
+    if _pw is None:
+        from playwright.sync_api import sync_playwright
+        _pw = sync_playwright().start()
+    _pw_users += 1
+    return _pw
+
+
+def _release() -> None:
+    global _pw, _pw_users
+    _pw_users -= 1
+    if _pw_users <= 0 and _pw is not None:
+        _pw.stop()
+        _pw, _pw_users = None, 0
+
+
 class Browser:
     """One persistent browser profile. Each profile keeps its own cookies."""
 
     def __init__(self, profile_dir: Path, headless: bool = True, min_delay: float = 4, max_delay: float = 9):
-        from playwright.sync_api import sync_playwright
         self.min_delay, self.max_delay = min_delay, max_delay
         profile_dir.mkdir(parents=True, exist_ok=True)
-        self._pw = sync_playwright().start()
+        self._pw = _playwright()
         kwargs: dict[str, Any] = dict(headless=headless, locale="en-GB", timezone_id="Europe/London",
                                       viewport={"width": 1280, "height": 900})
         try:
-            # The installed Google Chrome looks most like a normal visitor
-            self.ctx = self._pw.chromium.launch_persistent_context(str(profile_dir), channel="chrome", **kwargs)
+            try:
+                # The installed Google Chrome looks most like a normal visitor
+                self.ctx = self._pw.chromium.launch_persistent_context(str(profile_dir), channel="chrome", **kwargs)
+            except Exception:
+                self.ctx = self._pw.chromium.launch_persistent_context(str(profile_dir), **kwargs)
         except Exception:
-            self.ctx = self._pw.chromium.launch_persistent_context(str(profile_dir), **kwargs)
+            _release()
+            raise
         self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
         self._last = 0.0
 
@@ -99,7 +125,10 @@ class Browser:
         return self.page.evaluate(META_JS)
 
     def close(self) -> None:
+        if self._pw is None:
+            return
         try:
             self.ctx.close()
         finally:
-            self._pw.stop()
+            self._pw = None
+            _release()

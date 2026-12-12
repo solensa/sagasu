@@ -30,7 +30,10 @@ if [ -x .venv/bin/python ] && ! .venv/bin/python -c 'import sys; sys.exit(sys.ve
 fi
 "$PY" -m venv .venv
 .venv/bin/pip install -q --upgrade pip
-.venv/bin/pip install -q -e .
+# A normal (non-editable) install, for the libraries. ./sagasu runs the code from src/,
+# so updates from `git pull` need no reinstall. (Editable installs can break on macOS,
+# which hides the .pth file they rely on.)
+.venv/bin/pip install -q .
 # Sagasu uses your installed Google Chrome if there is one; this is the fallback browser.
 .venv/bin/playwright install chromium
 
@@ -46,7 +49,7 @@ cat > "$PLIST" <<PL
   <key>Label</key><string>com.sagasu.morning</string>
   <key>ProgramArguments</key>
   <array>
-    <string>$REPO/.venv/bin/sagasu</string>
+    <string>$REPO/sagasu</string>
     <string>run</string>
     <string>--config</string><string>$REPO/config.yaml</string>
   </array>
@@ -67,3 +70,5 @@ echo
 echo "So the Mac is awake at 07:30, run this once (asks for your password):"
 echo "  sudo pmset repeat wakeorpoweron MTWRFSU 07:25:00"
 echo "If the Mac is asleep or off at 07:30 anyway, the run starts as soon as it wakes."
+echo
+echo "Try it now with:  ./sagasu run --show-browser --now"

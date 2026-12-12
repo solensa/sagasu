@@ -34,7 +34,7 @@ cd sagasu
 sudo pmset repeat wakeorpoweron MTWRFSU 07:25:00   # wakes the Mac before each run
 ```
 
-This creates `.env` from `.env.example` and schedules the run for 07:30 every day.
+This creates `.env` from `.env.example` and schedules the run for 07:30 every day. To update later, run `git pull`: the next run uses the new code, with no reinstall. Re-run the install script only if `pyproject.toml` changed.
 
 ### 2. eBay keys (free)
 
@@ -69,7 +69,7 @@ To compare brand-named listings with today's retail price, run `ant auth login` 
 Watch the first run so you can see what each site shows:
 
 ```bash
-.venv/bin/sagasu run --show-browser --now
+./sagasu run --show-browser --now
 ```
 
 At the end it prints how many listings each site returned. A site with 0 results or an error needs a look, because its page layout may differ from what the code expects.
@@ -79,7 +79,7 @@ At the end it prints how many listings each site returned. A site with 0 results
 Sagasu searches Facebook logged out. If that returns fewer than 5 listings, it can retry once with your own account:
 
 ```bash
-.venv/bin/sagasu facebook-login
+./sagasu facebook-login
 ```
 
 This opens a browser window. Sign in, then press Enter in the terminal. The login is kept in `~/.sagasu/profiles/facebook-account` and is used only for that fallback.
@@ -89,8 +89,8 @@ This opens a browser window. Sign in, then press Enter in the terminal. The logi
 - **Change what it looks for:** use the Searches tab, or edit `config.yaml` for finer control over must, nice-to-have and exclude words.
 - **Retail price table:** add products that keep turning up under `retail.table` in `config.yaml`. This is free and exact.
 - **Logs:** `~/.sagasu/sagasu.log`. Each day's report is also saved as a file in `~/.sagasu/reports/`, which you can open offline.
-- **Run it now:** `.venv/bin/sagasu run --now`
-- **See the page with sample data:** `.venv/bin/sagasu demo`
+- **Run it now:** `./sagasu run --now`
+- **See the page with sample data:** `./sagasu demo`
 
 ## Things to know
 
@@ -103,7 +103,7 @@ This opens a browser window. Sign in, then press Enter in the terminal. The logi
 ## Development
 
 ```bash
-.venv/bin/pip install -e '.[dev]' && .venv/bin/pytest -q
+.venv/bin/pip install '.[dev]' && PYTHONPATH=src .venv/bin/pytest -q
 cd worker && npm install && npx wrangler d1 execute sagasu --local --file=schema.sql && npx wrangler dev
 ```
 

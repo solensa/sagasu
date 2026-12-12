@@ -89,6 +89,42 @@ nav a[aria-current="page"]{font-weight:700;color:var(--indigo);border-top-color:
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 .banner{margin:0 16px;padding:10px 12px;border-radius:6px;font-size:13px}
+
+/* ---- wide screens: centred page, top navigation, listings in a grid ---- */
+@media (min-width: 900px){
+  body{padding-top:60px}
+  .wrap{max-width:1200px;padding:0 24px 40px}
+  nav{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);padding-bottom:0;z-index:5}
+  nav .in{max-width:1200px;padding:0 24px;justify-content:flex-start;gap:8px}
+  nav .navbrand{display:flex}
+  nav a{flex:none;padding:0 16px;border-top:0;border-bottom:3px solid transparent}
+  nav a[aria-current="page"]{border-bottom-color:var(--indigo)}
+  header{margin-top:24px;border:1px solid var(--line);border-radius:8px;padding:24px}
+  header .brand-row .brand{display:none}
+  header .brand-row{justify-content:flex-end;margin-bottom:-28px}
+  h1{font-size:34px;padding-right:200px}
+  main{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;padding:20px 0;align-items:start}
+  main > .empty, main > .foot, main > .banner, main > .stack{grid-column:1/-1}
+  article{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .empty{border:1px solid var(--line);border-radius:8px}
+  main > .row{border:1px solid var(--line);border-radius:8px}
+  .stack{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+  .stack > .foot, .stack > .banner{grid-column:1/-1}
+  .half{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+  .half .section{background:#fff;border-bottom:1px solid var(--line);padding-bottom:12px}
+  .toast{bottom:32px}
+}
+@media (min-width: 900px) and (hover: hover){
+  .strip{scroll-snap-type:x mandatory}
+  .btn:hover{background:var(--indigo-dark);border-color:var(--indigo-dark)}
+  .btn.secondary:hover{background:#EEF1F7;color:var(--indigo-dark)}
+  .btn.remove:hover{background:#FBEDEC}
+  .chip:hover{border-color:var(--indigo)}
+}
+.navbrand{display:none;align-items:center;gap:10px;margin-right:24px;text-decoration:none;color:var(--ink)}
+.navbrand .seal{width:28px;height:28px;font-size:17px}
+.navbrand .word{font-size:17px}
+.half{display:flex;flex-direction:column}
 </style>
 </head>
 <body>
@@ -129,7 +165,7 @@ const localStore = {
 
 function header(view) {
   const d = DATA.date ? new Date(DATA.date + "T08:00:00") : new Date();
-  const stamp = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + " · 08:00";
+  const stamp = !DATA.date ? "" : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + " · 08:00";
   const brand = `<div class="brand-row"><div class="brand"><span class="seal" aria-hidden="true">探</span><span class="word">sagasu</span></div><span class="stamp">${esc(view === "today" ? stamp : "探す · to look for")}</span></div>`;
   if (view === "today") {
     const s = DATA.summary || {};
@@ -140,6 +176,7 @@ function header(view) {
     const products = ["All", ...DATA.searches.products.map((p) => p.name)];
     const areas = ["All areas", ...DATA.searches.areas.map((a) => a.name)];
     const chips = (list, cur, key) => list.map((n) => `<button class="chip" data-chip="${key}" data-val="${esc(n)}" aria-pressed="${n === cur}">${esc(n)}</button>`).join("");
+    if (!DATA.date) return brand + `<h1>Waiting for the first report</h1><div class="sub">It arrives after Sagasu's next morning run.</div>`;
     return brand +
       `<h1>${n ? `${n} new find${n > 1 ? "s" : ""} this morning` : "Nothing new this morning"}</h1>` +
       (bits.length ? `<div class="sub">${esc(bits.join(" · "))}</div>` : "") +
@@ -210,6 +247,7 @@ function viewToday() {
   const list = DATA.today.filter((l) => !hidden.includes(l.id) &&
     (state.product === "All" || l.product === state.product) &&
     (state.area === "All areas" || l.area === state.area));
+  if (!DATA.date) return `<div class="empty">No report yet.<br>Run <b>./sagasu run --now</b> on your Mac, or wait for the 07:30 run.</div>`;
   if (!DATA.today.length) return `<div class="empty">No new listings matched your searches today.<br>Sagasu will look again tomorrow at 08:00.</div>` + usageLine();
   if (!list.length) return `<div class="empty">No finds match this filter.<br>Try another product or area.</div>`;
   return list.map(card).join("") + `<div class="foot">That's everything for today.</div>` + usageLine();
@@ -236,7 +274,7 @@ function viewShortlist() {
 function viewSearches() {
   const s = DATA.searches;
   const note = LOCAL ? `<div class="banner heads" style="margin-top:12px">This is the offline copy. Changes here aren't saved; use the online report to edit searches.</div>` : "";
-  return `<div class="stack">` + note +
+  return `<div class="stack">` + note + `<div class="half">` +
     `<div class="section">Looking for</div>` +
     s.products.map((p) => `<div class="srch"><div class="info"><div class="n">${esc(p.name)}</div><div class="d">${esc((p.prefer || []).slice(0, 5).join(", ") || "Any style")}</div></div>
       <button class="btn remove" data-remove="products" data-name="${esc(p.name)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`).join("") +
@@ -244,13 +282,13 @@ function viewSearches() {
       <input id="np" name="name" placeholder="e.g. Bedside table" required maxlength="60" autocomplete="off">
       <label for="npp">Nice to have (optional, comma separated)</label>
       <input id="npp" name="prefer" placeholder="e.g. oak, mid-century" maxlength="200" autocomplete="off">
-      <button class="btn" type="submit">Add</button></form>` +
+      <button class="btn" type="submit">Add</button></form></div>` + `<div class="half">` +
     `<div class="section">Near</div>` +
     s.areas.map((a) => `<div class="srch"><div class="info"><div class="n">${esc(a.name)}</div><div class="d">Within ${esc(a.radius_km)} km</div></div>
       <button class="btn remove" data-remove="areas" data-name="${esc(a.name)}" aria-label="Remove ${esc(a.name)}">Remove</button></div>`).join("") +
     `<form class="add" data-add="areas"><div class="two"><div><label for="na">Town or postcode</label><input id="na" name="name" placeholder="e.g. Winchester" required maxlength="60" autocomplete="off"></div>
       <div style="flex:0 0 96px"><label for="nr">Radius km</label><input id="nr" name="radius_km" type="number" min="1" max="100" value="30" inputmode="numeric"></div></div>
-      <button class="btn" type="submit">Add</button></form>` +
+      <button class="btn" type="submit">Add</button></form></div>` +
     `<div class="foot">New searches start at the next morning run.</div></div>`;
 }
 
@@ -260,7 +298,7 @@ function render() {
   $("#main").innerHTML = view === "shortlist" ? viewShortlist() : view === "searches" ? viewSearches() : viewToday();
   const sl = LOCAL ? localStore.get("shortlist", []).length : DATA.shortlist.filter((l) => l.status !== "sold").length;
   const tabs = [["today", `Today ${DATA.today.length}`], ["shortlist", `Shortlist ${sl}`], ["searches", "Searches"]];
-  $("#tabs").innerHTML = tabs.map(([k, t]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ""}>${esc(t)}</a>`).join("");
+  $("#tabs").innerHTML = `<a class="navbrand" href="#today" aria-label="Sagasu home"><span class="seal" aria-hidden="true">探</span><span class="word">sagasu</span></a>` + tabs.map(([k, t]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ""}>${esc(t)}</a>`).join("");
   document.querySelectorAll("[data-strip]").forEach((strip) => {
     const count = strip.parentElement.querySelector("[data-count]");
     if (!count) return;

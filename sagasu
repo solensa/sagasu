@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Runs Sagasu straight from this folder's source, so a `git pull` takes effect
+# with no reinstall. The .venv only provides the libraries.
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ -x "$REPO/.venv/bin/python" ] || { echo "Run ./scripts/install_mac.sh first."; exit 1; }
+cd "$REPO"
+PYTHONPATH="$REPO/src${PYTHONPATH:+:$PYTHONPATH}" exec "$REPO/.venv/bin/python" -m sagasu.cli "$@"

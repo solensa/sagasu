@@ -22,26 +22,37 @@ HOME = Path(os.environ.get("SAGASU_HOME", Path.home() / ".sagasu"))
 log = logging.getLogger("sagasu")
 
 
-def build_adapters(cfg: config_mod.Config, headless: bool, fb_profile: str = "public") -> list:
+def build_adapters(cfg: config_mod.Config, headless: bool, fb_profile: str = "public",
+                   errors: dict[str, str] | None = None) -> list:
+    """Start each enabled marketplace. One that fails to start is skipped and reported, not fatal."""
     adapters = []
     src = cfg.sources
+
+    def start(name: str, make) -> None:
+        try:
+            adapters.append(make())
+        except Exception as e:
+            log.error("%s couldn't start: %s", name, e)
+            if errors is not None:
+                errors[name] = f"couldn't start: {str(e)[:200]}"
+
     if src.get("ebay", {}).get("enabled", True):
         cid, secret = os.environ.get("EBAY_CLIENT_ID"), os.environ.get("EBAY_CLIENT_SECRET")
         if cid and secret:
             from .adapters.ebay import EbayAdapter
-            adapters.append(EbayAdapter(cid, secret, str(src.get("ebay", {}).get("category_ids", "3197"))))
+            start("ebay", lambda: EbayAdapter(cid, secret, str(src.get("ebay", {}).get("category_ids", "3197"))))
         else:
             log.warning("eBay skipped: set EBAY_CLIENT_ID and EBAY_CLIENT_SECRET in .env")
     if src.get("gumtree", {}).get("enabled", True):
         from .adapters.gumtree import GumtreeAdapter
         g = src.get("gumtree", {})
-        adapters.append(GumtreeAdapter(HOME / "profiles" / "public", int(g.get("distance_miles", 30)),
-                                       g.get("category", "all"), headless=headless))
+        start("gumtree", lambda: GumtreeAdapter(HOME / "profiles" / "public", int(g.get("distance_miles", 30)),
+                                                g.get("category", "all"), headless=headless))
     if src.get("facebook", {}).get("enabled", True):
         from .adapters.facebook import FacebookAdapter
         f = src.get("facebook", {})
-        adapters.append(FacebookAdapter(HOME / "profiles" / f"facebook-{fb_profile}",
-                                        int(f.get("radius_km", 50)), headless=headless))
+        start("facebook", lambda: FacebookAdapter(HOME / "profiles" / f"facebook-{fb_profile}",
+                                                  int(f.get("radius_km", 50)), headless=headless))
     return adapters
 
 
@@ -80,9 +91,11 @@ def cmd_run(args: argparse.Namespace) -> int:
             if loc:
                 a.lat, a.lon = loc
 
-    adapters = build_adapters(cfg, headless=not args.show_browser)
+    start_errors: dict[str, str] = {}
+    adapters = build_adapters(cfg, headless=not args.show_browser, errors=start_errors)
     try:
         todays, stats = run(cfg, db, adapters, geocoder, lookup, statuses=statuses)
+        stats.errors.update(start_errors)
         fb = cfg.sources.get("facebook", {})
         fb_count = stats.searched.get("facebook", 0)
         if (fb.get("enabled", True) and fb.get("use_login_fallback")
@@ -157,7 +170,11 @@ def cmd_run(args: argparse.Namespace) -> int:
             notify(topic, payload, link)
         except Exception as e:
             log.error("alert failed: %s", e)
-    print(f"{len(todays)} listings in today's report. Sources: {stats.searched}. Errors: {stats.errors or 'none'}")
+    print(f"\n{len(todays)} listings in today's report.")
+    for name in sorted(set(stats.searched) | set(stats.errors)):
+        err = stats.errors.get(name)
+        line = f"  {name}: {stats.searched.get(name, 0)} results"
+        print(line + (f"  (error: {err.splitlines()[0][:120]})" if err else ""))
     return 0
 
 
