@@ -28,7 +28,7 @@ You need a Mac with Python 3.11 or newer, Node.js and Google Chrome.
 ### 1. Get the code and install it
 
 ```bash
-git clone https://github.com/me-tony/sagasu.git
+git clone https://github.com/solensa/sagasu.git
 cd sagasu
 ./scripts/install_mac.sh
 sudo pmset repeat wakeorpoweron MTWRFSU 07:25:00   # wakes the Mac before each run
