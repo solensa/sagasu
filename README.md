@@ -48,7 +48,7 @@ This creates `.env` from `.env.example` and schedules the run for 07:30 every da
 ./scripts/setup_cloudflare.sh
 ```
 
-This opens a browser to sign in to Cloudflare, then creates the database, the photo store and the Worker. It also writes `SAGASU_WORKER_URL` and `SAGASU_TOKEN` into `.env`. Open the printed address on your phone and enter the access key once. In Chrome, use **Add to Home screen** so it opens like an app.
+This opens a browser to sign in to Cloudflare, then creates the database and the Worker. Photos go in Cloudflare's R2 storage if your account has it switched on, otherwise in the database. Either works. If the script stops partway, fix the problem it names and run it again: it reuses whatever it already made. It also writes `SAGASU_WORKER_URL` and `SAGASU_TOKEN` into `.env`. Open the printed address on your phone and enter the access key once. In Chrome, use **Add to Home screen** so it opens like an app.
 
 ### 4. The 08:00 alert (free)
 

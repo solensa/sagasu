@@ -43,6 +43,45 @@ button{height:48px;border:0;border-radius:8px;background:#243B6B;color:#fff;font
 ${msg ? `<div class="e">${msg}</div>` : ""}<label for="k">Access key (from your .env file)</label><input id="k" name="key" type="password" autocomplete="current-password" required>
 <button type="submit">Open report</button></form></body></html>`;
 
+// ---- photo storage: R2 when it's enabled, otherwise the D1 database ------
+
+const photos = {
+  async put(env, key, body, listing) {
+    const uploaded = new Date().toISOString();
+    if (env.IMAGES) {
+      return env.IMAGES.put(key, body, { httpMetadata: { contentType: "image/jpeg" }, customMetadata: { listing, uploaded } });
+    }
+    const buf = await new Response(body).arrayBuffer();
+    if (buf.byteLength > 1900000) throw new Error("photo too large");
+    await env.DB.prepare("INSERT OR REPLACE INTO photos(key, data, listing, uploaded) VALUES (?,?,?,?)")
+      .bind(key, buf, listing, uploaded).run();
+  },
+  async get(env, key, headOnly) {
+    if (env.IMAGES) {
+      const obj = await (headOnly ? env.IMAGES.head(key) : env.IMAGES.get(key));
+      return obj ? (headOnly ? true : obj.body) : null;
+    }
+    if (headOnly) return !!(await env.DB.prepare("SELECT 1 FROM photos WHERE key=?").bind(key).first());
+    const row = await env.DB.prepare("SELECT data FROM photos WHERE key=?").bind(key).first();
+    return row ? new Uint8Array(row.data) : null;
+  },
+  async cleanup(env, keep, cutoff) {
+    if (!env.IMAGES) {
+      const { results } = await env.DB.prepare("SELECT key, listing FROM photos WHERE uploaded < ?").bind(new Date(cutoff).toISOString()).all();
+      const old = results.filter((r) => !keep.has(r.listing)).map((r) => env.DB.prepare("DELETE FROM photos WHERE key=?").bind(r.key));
+      for (let i = 0; i < old.length; i += 50) await env.DB.batch(old.slice(i, i + 50));
+      return;
+    }
+    let cursor;
+    do {
+      const page = await env.IMAGES.list({ cursor, include: ["customMetadata"] });
+      const old = page.objects.filter((o) => Date.parse(o.customMetadata?.uploaded || o.uploaded) < cutoff && !keep.has(o.customMetadata?.listing));
+      if (old.length) await env.IMAGES.delete(old.map((o) => o.key));
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+  },
+};
+
 // ---- data helpers ---------------------------------------------------------
 
 async function latestReport(env) {
@@ -138,8 +177,7 @@ async function handle(req, env) {
     if (!mac) return json({ error: "unauthorised" }, 401);
     const key = p.slice("/api/img/".length);
     if (!/^[a-f0-9]{20}\.jpg$/.test(key)) return json({ error: "bad key" }, 400);
-    await env.IMAGES.put(key, req.body, { httpMetadata: { contentType: "image/jpeg" },
-      customMetadata: { listing: req.headers.get("X-Listing") || "", uploaded: new Date().toISOString() } });
+    await photos.put(env, key, req.body, req.headers.get("X-Listing") || "");
     return json({ ok: true });
   }
 
@@ -152,9 +190,9 @@ async function handle(req, env) {
   if (p === "/" || p === "/index.html") return text(APP, 200, "text/html");
 
   if (p.startsWith("/img/")) {
-    const obj = await (req.method === "HEAD" ? env.IMAGES.head(p.slice(5)) : env.IMAGES.get(p.slice(5)));
+    const obj = await photos.get(env, p.slice(5), req.method === "HEAD");
     if (!obj) return new Response("Not found", { status: 404 });
-    return new Response(req.method === "HEAD" ? null : obj.body, {
+    return new Response(req.method === "HEAD" ? null : obj, {
       headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=2592000, immutable" } });
   }
 
@@ -202,14 +240,7 @@ async function handle(req, env) {
 // Daily tidy-up: photos older than 45 days that aren't on the shortlist, and old listings
 async function cleanup(env) {
   const keep = new Set((await env.DB.prepare("SELECT id FROM listings WHERE status='shortlisted'").all()).results.map((r) => r.id));
-  const cutoff = Date.now() - 45 * 86400e3;
-  let cursor;
-  do {
-    const page = await env.IMAGES.list({ cursor, include: ["customMetadata"] });
-    const old = page.objects.filter((o) => Date.parse(o.customMetadata?.uploaded || o.uploaded) < cutoff && !keep.has(o.customMetadata?.listing));
-    if (old.length) await env.IMAGES.delete(old.map((o) => o.key));
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor);
+  await photos.cleanup(env, keep, Date.now() - 45 * 86400e3);
   await env.DB.prepare("DELETE FROM listings WHERE status IN ('new','reported','sold') AND updated_at < datetime('now','-90 days')").run();
 }
 

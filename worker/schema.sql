@@ -18,3 +18,10 @@ CREATE TABLE IF NOT EXISTS searches (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (kind, name)
 );
+-- Used for photos only when R2 isn't enabled on the Cloudflare account
+CREATE TABLE IF NOT EXISTS photos (
+  key TEXT PRIMARY KEY,
+  data BLOB NOT NULL,
+  listing TEXT,
+  uploaded TEXT NOT NULL
+);
