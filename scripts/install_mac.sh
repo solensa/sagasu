@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# One-time setup on your Mac: installs Sagasu and schedules it for 07:30 every day.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+REPO="$(pwd)"
+
+command -v python3 >/dev/null || { echo "Install Python 3.11+ first (https://www.python.org/downloads/)"; exit 1; }
+python3 -m venv .venv
+.venv/bin/pip install -q --upgrade pip
+.venv/bin/pip install -q -e .
+# Sagasu uses your installed Google Chrome if there is one; this is the fallback browser.
+.venv/bin/playwright install chromium
+
+[ -f .env ] || { cp .env.example .env; echo "Created .env: fill it in before the first run."; }
+
+PLIST="$HOME/Library/LaunchAgents/com.sagasu.morning.plist"
+mkdir -p "$HOME/Library/LaunchAgents" "$HOME/.sagasu"
+cat > "$PLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sagasu.morning</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$REPO/.venv/bin/sagasu</string>
+    <string>run</string>
+    <string>--config</string><string>$REPO/config.yaml</string>
+  </array>
+  <key>WorkingDirectory</key><string>$REPO</string>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>30</integer></dict>
+  <key>StandardOutPath</key><string>$HOME/.sagasu/launchd.log</string>
+  <key>StandardErrorPath</key><string>$HOME/.sagasu/launchd.log</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string></dict>
+</dict>
+</plist>
+PL
+launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$PLIST"
+echo "Scheduled for 07:30 daily (macOS uses the Mac's own time zone)."
+echo
+echo "So the Mac is awake at 07:30, run this once (asks for your password):"
+echo "  sudo pmset repeat wakeorpoweron MTWRFSU 07:25:00"
+echo "If the Mac is asleep or off at 07:30 anyway, the run starts as soon as it wakes."

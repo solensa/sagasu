@@ -1,0 +1,101 @@
+# Sagasu searches and settings.
+# Products and areas added or removed on the phone's Searches screen are merged
+# with this file at the start of each run, so you rarely need to edit it.
+
+report:
+  max_listings: 30          # cards in the morning report
+  timezone: Europe/London
+  notify_at: "08:00"        # the alert waits until this time if the run finishes early
+
+areas:
+  - name: Lymington
+    lat: 50.7583
+    lon: -1.5418
+    postcode: SO41 9AZ      # used by eBay's collection-radius search
+    radius_km: 30
+    facebook: southampton   # nearest Marketplace city page; results are re-filtered by distance
+    gumtree: Lymington
+  - name: London
+    lat: 51.5072
+    lon: -0.1276
+    postcode: WC2N 5DU
+    radius_km: 30
+    facebook: london
+    gumtree: London
+  - name: Cambridge
+    lat: 52.2053
+    lon: 0.1218
+    postcode: CB2 1TN
+    radius_km: 30
+    facebook: cambridge
+    gumtree: Cambridge
+
+# Each product is searched with every query, in every area, on every marketplace.
+# A listing must contain at least one "must" term (in title or description).
+# "prefer" terms raise it up the report; "exclude" terms drop it.
+products:
+  - name: Ladder shelf
+    queries: ["ladder shelf", "ladder bookcase", "3 tier shelf"]
+    must: ["ladder", "3 tier", "three tier", "3-tier", "leaning shelf"]
+    prefer: ["oak", "mid century", "mid-century", "midcentury", "teak", "solid wood", "small", "3 tier", "three tier"]
+    exclude: ["plant stand", "towel", "step ladder", "loft ladder", "kids", "plastic", "metal ladder", "aluminium"]
+  - name: MUJI
+    queries: ["muji"]
+    must: ["muji"]
+    prefer: ["oak", "shelf", "unit", "stacking", "sofa", "table", "chair", "bed"]
+    exclude: ["pen", "notebook", "diffuser", "skincare", "clothes", "t-shirt", "aroma", "storage box only"]
+  - name: Shoe rack
+    queries: ["tall shoe rack", "shoe rack oak", "shoe cabinet"]
+    must: ["shoe"]
+    prefer: ["tall", "oak", "mid century", "mid-century", "teak", "tier", "solid wood"]
+    exclude: ["shoes size", "trainers", "boots size", "plastic", "fabric shoe"]
+  - name: Console table
+    queries: ["mid century console table", "console table teak", "hall table mid century"]
+    must: ["console", "hall table", "sofa table"]
+    prefer: ["mid century", "mid-century", "midcentury", "teak", "ercol", "g plan", "gplan", "danish", "retro", "vintage", "1960s", "1970s"]
+    exclude: ["games console", "playstation", "xbox", "nintendo", "ps4", "ps5"]
+  - name: Side table
+    queries: ["mid century side table", "teak side table", "retro side table"]
+    must: ["side table", "lamp table", "occasional table", "end table", "bedside"]
+    prefer: ["mid century", "mid-century", "midcentury", "teak", "ercol", "g plan", "gplan", "danish", "retro", "vintage", "1960s", "1970s"]
+    exclude: ["garden", "patio", "plastic"]
+
+# Listings that are adverts for wanted items, trade sellers and so on.
+global_exclude: ["wanted", "looking for", "wtb", "iso ", "dolls house", "miniature", "toy", "for parts"]
+
+# Brands whose new price can be compared. "vintage" brands show as a brand match
+# with no saving, because there is no current retail price.
+brands:
+  current: ["MUJI", "IKEA", "Habitat", "John Lewis", "Made.com", "Made", "West Elm", "Heal's", "Heals", "Loaf",
+            "Dunelm", "Oak Furnitureland", "Next", "La Redoute", "Swoon", "Cox & Cox", "Ercol", "Conran",
+            "Skagerak", "Hay", "Muuto", "String", "Vitra", "Habitat", "Marks & Spencer", "M&S", "Zara Home"]
+  vintage: ["G Plan", "Gplan", "Nathan", "McIntosh", "Younger", "Stonehill", "Remploy", "Meredew", "Jentique",
+            "Austinsuite", "Beithcraft", "White & Newton", "Avalon", "Parker Knoll", "Old Colonial Ercol"]
+
+sources:
+  ebay:
+    enabled: true
+    category_ids: "3197"        # eBay UK "Furniture"
+  gumtree:
+    enabled: true
+    distance_miles: 30          # Gumtree's own radius; results are re-filtered to each area's km radius
+    category: all
+  facebook:
+    enabled: true
+    radius_km: 50               # around the city page; re-filtered to each area's radius
+    min_results_logged_out: 5   # below this, and with a saved login, it retries signed in
+    use_login_fallback: true
+
+retail:
+  # Known current prices you can add to over time. Matched when every word of
+  # "match" appears in the listing title or description.
+  table:
+    - brand: MUJI
+      match: ["stacking shelf", "oak", "3"]
+      name: "MUJI Stacking Shelf, 3 tier, oak"
+      price: 149
+      url: https://www.muji.com/uk/
+  claude_lookup:
+    enabled: true               # needs ANTHROPIC_API_KEY or `ant auth login`
+    model: claude-opus-5-5
+    max_lookups_per_run: 8      # caps cost; results are cached for 30 days

@@ -1,0 +1,21 @@
+name = "sagasu"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Free-tier resources. `scripts/setup_cloudflare.sh` creates them and fills in the id.
+[[d1_databases]]
+binding = "DB"
+database_name = "sagasu"
+database_id = "REPLACE_WITH_D1_ID"
+
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "sagasu-photos"
+
+[triggers]
+crons = ["17 4 * * *"]   # daily photo tidy-up, 04:17 UTC
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true

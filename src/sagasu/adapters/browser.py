@@ -1,0 +1,105 @@
+"""A slow, real browser for the sites that have no API (Playwright)."""
+from __future__ import annotations
+
+import random
+import time
+from pathlib import Path
+from typing import Any
+
+# Runs in the page: for every link matching `selector`, return its href, its
+# visible text and the image URLs inside it (or inside its card container).
+CARD_JS = """
+(selector) => {
+  const out = [];
+  const seen = new Set();
+  for (const a of document.querySelectorAll(selector)) {
+    const href = a.href;
+    if (!href || seen.has(href)) continue;
+    seen.add(href);
+    const card = a.closest('article, li, [data-q="search-result"]') || a;
+    const imgs = [...card.querySelectorAll('img')].map(i => i.currentSrc || i.src || i.dataset.src || '')
+      .filter(s => s && !s.startsWith('data:'));
+    const q = (k) => { const el = card.querySelector(`[data-q="${k}"]`); return el ? el.innerText.trim() : ''; };
+    out.push({href, text: (card.innerText || a.innerText || '').trim(), imgs,
+              title: q('tile-title'), price: q('tile-price'), location: q('tile-location'),
+              aria: a.getAttribute('aria-label') || ''});
+  }
+  return out;
+}
+"""
+
+META_JS = """
+() => {
+  const m = {};
+  for (const el of document.querySelectorAll('meta[property], meta[name]')) {
+    const k = el.getAttribute('property') || el.getAttribute('name');
+    if (!(k in m)) m[k] = el.getAttribute('content') || '';
+  }
+  const ld = [...document.querySelectorAll('script[type="application/ld+json"]')].map(s => s.textContent);
+  return {meta: m, ld, text: document.body ? document.body.innerText.slice(0, 20000) : '', url: location.href};
+}
+"""
+
+
+class Browser:
+    """One persistent browser profile. Each profile keeps its own cookies."""
+
+    def __init__(self, profile_dir: Path, headless: bool = True, min_delay: float = 4, max_delay: float = 9):
+        from playwright.sync_api import sync_playwright
+        self.min_delay, self.max_delay = min_delay, max_delay
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        self._pw = sync_playwright().start()
+        kwargs: dict[str, Any] = dict(headless=headless, locale="en-GB", timezone_id="Europe/London",
+                                      viewport={"width": 1280, "height": 900})
+        try:
+            # The installed Google Chrome looks most like a normal visitor
+            self.ctx = self._pw.chromium.launch_persistent_context(str(profile_dir), channel="chrome", **kwargs)
+        except Exception:
+            self.ctx = self._pw.chromium.launch_persistent_context(str(profile_dir), **kwargs)
+        self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
+        self._last = 0.0
+
+    def pause(self) -> None:
+        wait = random.uniform(self.min_delay, self.max_delay) - (time.time() - self._last)
+        if wait > 0:
+            time.sleep(wait)
+        self._last = time.time()
+
+    def goto(self, url: str, wait_selector: str | None = None, timeout: float = 25000) -> int | None:
+        self.pause()
+        resp = self.page.goto(url, wait_until="domcontentloaded", timeout=timeout)
+        if wait_selector:
+            try:
+                self.page.wait_for_selector(wait_selector, timeout=12000)
+            except Exception:
+                pass
+        return resp.status if resp else None
+
+    def click_if_present(self, *selectors: str) -> bool:
+        for sel in selectors:
+            try:
+                el = self.page.locator(sel).first
+                if el.is_visible(timeout=1500):
+                    el.click(timeout=3000)
+                    time.sleep(0.8)
+                    return True
+            except Exception:
+                continue
+        return False
+
+    def scroll(self, times: int = 3) -> None:
+        for _ in range(times):
+            self.page.mouse.wheel(0, random.randint(1400, 2200))
+            time.sleep(random.uniform(1.2, 2.4))
+
+    def cards(self, selector: str) -> list[dict[str, Any]]:
+        return self.page.evaluate(CARD_JS, selector)
+
+    def meta(self) -> dict[str, Any]:
+        return self.page.evaluate(META_JS)
+
+    def close(self) -> None:
+        try:
+            self.ctx.close()
+        finally:
+            self._pw.stop()

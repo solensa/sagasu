@@ -1,0 +1,116 @@
+# Sagasu 探す
+
+Sagasu searches Facebook Marketplace, Gumtree and eBay every morning for the second-hand furniture you're after. It sends you one alert at 08:00 with a photo-led report you can scroll on your phone.
+
+- **Searches:** every product in `config.yaml`, within 30 km of each of your areas.
+- **Matching:** on keywords. Each product has "must" words, "nice to have" words that move a listing up the report, and "exclude" words that drop it.
+- **Cleaning up:** duplicates across sites, listings you dismissed and anything already shown are removed. Price drops are flagged.
+- **Details:** dimensions, condition issues and brand are read from each description. When a brand is named, the asking price is compared with the current retail price.
+- **Phone report:** Today, Shortlist and Searches tabs. Shortlist and Dismiss sync back to the Mac. Searches you add or remove on the phone are picked up the next morning.
+
+## How it runs
+
+```
+07:30  Mac (launchd) ── sagasu run ──► eBay API, Gumtree pages, Facebook Marketplace pages
+                         │  match, de-duplicate, read details, price check
+                         ▼
+       Cloudflare Worker (free) ◄── photos + report     08:00 ntfy alert ──► phone
+                         ▲
+                 phone: Shortlist / Dismiss / Searches
+```
+
+The collector has to run on your Mac. Facebook and Gumtree block cloud servers but load normally from a home connection.
+
+## Setup (about 30 minutes, once)
+
+You need a Mac with Python 3.11 or newer, Node.js and Google Chrome.
+
+### 1. Get the code and install it
+
+```bash
+git clone https://github.com/me-tony/sagasu.git
+cd sagasu
+./scripts/install_mac.sh
+sudo pmset repeat wakeorpoweron MTWRFSU 07:25:00   # wakes the Mac before each run
+```
+
+This creates `.env` from `.env.example` and schedules the run for 07:30 every day.
+
+### 2. eBay keys (free)
+
+1. Sign in at [developer.ebay.com](https://developer.ebay.com/) with your eBay account and create an application keyset.
+2. Under **Production**, eBay asks about "Marketplace account deletion" notifications. Choose the exemption, because Sagasu stores no eBay user data.
+3. Copy the **App ID** to `EBAY_CLIENT_ID` and the **Cert ID** to `EBAY_CLIENT_SECRET` in `.env`.
+
+### 3. The phone report (free Cloudflare account)
+
+```bash
+./scripts/setup_cloudflare.sh
+```
+
+This opens a browser to sign in to Cloudflare, then creates the database, the photo store and the Worker. It also writes `SAGASU_WORKER_URL` and `SAGASU_TOKEN` into `.env`. Open the printed address on your phone and enter the access key once. In Chrome, use **Add to Home screen** so it opens like an app.
+
+### 4. The 08:00 alert (free)
+
+1. Install **ntfy** from the Play Store.
+2. Subscribe to a long, random topic name, for example `sagasu-7f3k2q9x`. Anyone who knows the name can read the alerts.
+3. Put the same name in `NTFY_TOPIC` in `.env`.
+
+### 5. Retail price check (optional, paid)
+
+To compare brand-named listings with today's retail price, run `ant auth login` once, or put an API key from [platform.claude.com](https://platform.claude.com/) in `ANTHROPIC_API_KEY`.
+
+- It runs only for listings that name a current brand and aren't in your own price table.
+- It's capped at 8 lookups a day, and each result is cached for 30 days.
+- Turn it off with `retail.claude_lookup.enabled: false` in `config.yaml`.
+
+### 6. First run
+
+Watch the first run so you can see what each site shows:
+
+```bash
+.venv/bin/sagasu run --show-browser --now
+```
+
+At the end it prints how many listings each site returned. A site with 0 results or an error needs a look, because its page layout may differ from what the code expects.
+
+### 7. Facebook login fallback (optional)
+
+Sagasu searches Facebook logged out. If that returns fewer than 5 listings, it can retry once with your own account:
+
+```bash
+.venv/bin/sagasu facebook-login
+```
+
+This opens a browser window. Sign in, then press Enter in the terminal. The login is kept in `~/.sagasu/profiles/facebook-account` and is used only for that fallback.
+
+## Day to day
+
+- **Change what it looks for:** use the Searches tab, or edit `config.yaml` for finer control over must, nice-to-have and exclude words.
+- **Retail price table:** add products that keep turning up under `retail.table` in `config.yaml`. This is free and exact.
+- **Logs:** `~/.sagasu/sagasu.log`. Each day's report is also saved as a file in `~/.sagasu/reports/`, which you can open offline.
+- **Run it now:** `.venv/bin/sagasu run --now`
+- **See the page with sample data:** `.venv/bin/sagasu demo`
+
+## Things to know
+
+- **Facebook's terms:** automated access to Facebook breaks its terms of use. Sagasu keeps it light: one slow pass a day, reading only search results and item pages, never messaging anyone. There is still some risk to an account used for the fallback.
+- **Site changes:** Facebook and Gumtree change their pages without notice. When one stops returning results, the alert says which site failed. The code to fix is in `src/sagasu/adapters/`.
+- **Keyword limits:** vague titles like "wooden shelf" can slip past, and the London radius covers a lot of listings. Tune the exclude words in the first week.
+- **Distances:** distances come from the town or postcode district a listing gives, so they're approximate.
+- **Costs:** everything is on free tiers apart from the optional retail price check, which costs pennies a day.
+
+## Development
+
+```bash
+.venv/bin/pip install -e '.[dev]' && .venv/bin/pytest -q
+cd worker && npm install && npx wrangler d1 execute sagasu --local --file=schema.sql && npx wrangler dev
+```
+
+| Path | What it does |
+|---|---|
+| `src/sagasu/pipeline.py` | The morning run: collect, match, store, de-duplicate, read details, rank |
+| `src/sagasu/adapters/` | One file per marketplace |
+| `src/sagasu/matcher.py`, `extract.py`, `retail.py`, `geo.py`, `dedupe.py` | Matching, details, price check, distance, duplicates |
+| `src/sagasu/app.html` | The phone page. The Worker serves it, and the Mac's offline copy embeds the day's data in it |
+| `worker/` | Cloudflare Worker, D1 schema and photo store |

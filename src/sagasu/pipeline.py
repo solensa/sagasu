@@ -1,0 +1,223 @@
+"""The morning run: collect, match, clean up, enrich, report."""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+from . import dedupe, extract, matcher
+from .config import Config
+from .db import DB
+from .geo import Geocoder, haversine_km
+from .models import Listing
+from .retail import ClaudeLookup, compare
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class RunStats:
+    searched: dict[str, int] = field(default_factory=dict)      # source -> listings returned
+    errors: dict[str, str] = field(default_factory=dict)        # source -> last error
+    matched: int = 0
+    new: int = 0
+    price_drops: int = 0
+    duplicates: int = 0
+    sold: int = 0
+    retail: int = 0
+
+
+def nearest_area(l: Listing, cfg: Config) -> tuple[str, float] | None:
+    if l.lat is None or l.lon is None:
+        return None
+    best = None
+    for a in cfg.areas:
+        if a.lat is None or a.lon is None:
+            continue
+        d = haversine_km(a.lat, a.lon, l.lat, l.lon)
+        if d <= a.radius_km and (best is None or d < best[1]):
+            best = (a.name, d)
+    return best
+
+
+def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
+    """Run every search on every adapter. Failures in one search don't stop the rest."""
+    found: dict[str, Listing] = {}
+    for ad in adapters:
+        n = 0
+        for product in cfg.products:
+            for query in product.queries[: ad.max_queries_per_product]:
+                for area in cfg.areas:
+                    try:
+                        results = ad.search(product, query, area)
+                    except Exception as e:
+                        log.warning("%s search failed (%s, %s): %s", ad.name, query, area.name, e)
+                        stats.errors[ad.name] = str(e)[:300]
+                        continue
+                    for l in results:
+                        l.product = l.product or product.name   # the search that found it, as a hint
+                        l.area = l.area or area.name
+                        found.setdefault(l.id, l)
+                    n += len(results)
+        stats.searched[ad.name] = n
+        log.info("%s: %d results", ad.name, n)
+    return list(found.values())
+
+
+def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
+        lookup: ClaudeLookup | None, max_details: int = 60,
+        statuses: dict[str, str] | None = None, progress: Callable[[str], None] = log.info) -> tuple[list[Listing], RunStats]:
+    stats = RunStats()
+    by_name = {a.name: a for a in adapters}
+    run_started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    # 0. Shortlist / dismiss choices made on the phone since the last run
+    for lid, st in (statuses or {}).items():
+        if db.get(lid) and st in ("shortlisted", "dismissed", "reported"):
+            db.set_status(lid, st)
+
+    # 1. Collect
+    progress("Collecting listings")
+    raw = collect(cfg, adapters, stats)
+
+    # 2. Match on keywords (title first; descriptions come later for survivors)
+    candidates: list[Listing] = []
+    for l in raw:
+        m = matcher.best_product(l, cfg, hint=l.product)
+        if m:
+            l.product, l.score = m
+            candidates.append(l)
+
+    # 3. Distance: geocode the town or postcode, keep only listings inside an area's radius
+    kept: list[Listing] = []
+    for l in candidates:
+        if geocoder and (l.lat is None or l.lon is None):
+            loc = geocoder.locate(postcode=l.postcode, place=l.location_text)
+            if loc:
+                l.lat, l.lon = loc
+        near = nearest_area(l, cfg)
+        if near:
+            l.area, l.distance_km = near[0], round(near[1], 1)
+            kept.append(l)
+        elif l.lat is None:
+            # Unknown location: keep it (the search was already radius-limited) but flag the distance as unknown
+            l.distance_km = None
+            kept.append(l)
+    stats.matched = len(kept)
+
+    # 4. Store, spot new listings and price drops; skip dismissed, sold and duplicates
+    todays: list[Listing] = []
+    for l in kept:
+        site_drop = l.price_drop_from
+        res = db.upsert(l)
+        if res["status"] in ("dismissed", "duplicate"):
+            continue
+        l.price_drop_from = res["price_drop_from"] or (site_drop if res["new"] else None)
+        if res["new"]:
+            stats.new += 1
+        if l.price_drop_from:
+            stats.price_drops += 1
+        if res["new"] or l.price_drop_from or res["status"] == "new":
+            todays.append(l)
+
+    # 5. Cross-site duplicates among today's items and recent ones
+    dupes = dedupe.find_duplicates(todays)
+    for dup_id, keep_id in dupes.items():
+        db.set_status(dup_id, "duplicate", duplicate_of=keep_id)
+    stats.duplicates = len(dupes)
+    todays = [l for l in todays if l.id not in dupes]
+
+    # 6. Details for the best new items: description, more photos, then dimensions, condition, brand, prices
+    todays.sort(key=lambda l: (bool(l.price_drop_from), l.score), reverse=True)
+    progress(f"Reading details for up to {max_details} listings")
+    fetched = 0
+    survivors: list[Listing] = []
+    for l in todays:
+        ad = by_name.get(l.source)
+        if ad and not l.detail_fetched and fetched < max_details:
+            try:
+                ad.details(l)
+                fetched += 1
+            except Exception as e:
+                log.warning("details failed for %s: %s", l.id, e)
+        # Re-check with the description: exclusions in the description now count
+        m = matcher.best_product(l, cfg, hint=l.product)
+        if not m:
+            db.set_status(l.id, "dismissed")
+            continue
+        l.product, l.score = m
+        text = l.title + "\n" + l.description
+        l.dims = extract.dimensions(text)
+        l.condition_issues = extract.condition_issues(text)
+        l.brand, l.brand_kind = extract.brand(text, cfg.brands)
+        l.seller_stated = extract.seller_stated_price(text)
+        if geocoder and l.postcode and l.distance_km is None:
+            loc = geocoder.locate(postcode=l.postcode)
+            if loc:
+                l.lat, l.lon = loc
+                near = nearest_area(l, cfg)
+                if near:
+                    l.area, l.distance_km = near[0], round(near[1], 1)
+        if compare(l, cfg.retail, lookup):
+            stats.retail += 1
+        db.save(l)
+        survivors.append(l)
+
+    # 7. Shortlisted items: still available?
+    progress("Checking shortlisted listings")
+    for l in db.by_status("shortlisted"):
+        ad = by_name.get(l.source)
+        if not ad:
+            continue
+        try:
+            ok = ad.is_available(l)
+        except Exception as e:
+            log.warning("availability check failed for %s: %s", l.id, e)
+            ok = None
+        if ok is False:
+            db.set_status(l.id, "sold")
+            stats.sold += 1
+
+    # 8. Rank for the report: price drops and retail savings get a lift
+    def rank(l: Listing) -> float:
+        s = l.score
+        if l.price_drop_from:
+            s += 4
+        if l.retail and l.retail.get("saving_pct"):
+            s += min(l.retail["saving_pct"] / 10, 6)
+        if l.distance_km is not None:
+            s -= l.distance_km / 15
+        s += min(len(l.images), 4) * 0.5
+        return s
+
+    survivors.sort(key=rank, reverse=True)
+    db.commit()
+    log.info("run finished: %s", stats)
+    return survivors[: int(cfg.report.get("max_listings", 30))], stats
+
+
+def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, date: str) -> dict[str, Any]:
+    """Everything the phone page needs, as JSON."""
+    shortlisted = db.by_status("shortlisted")
+    # Only shortlisted listings are ever marked sold, so these are former shortlist items
+    sold = db.by_status("sold")[-10:]
+
+    def card(l: Listing, status: str) -> dict[str, Any]:
+        d = l.to_dict()
+        d["status"] = status
+        d.pop("description", None)
+        return d
+
+    return {
+        "date": date,
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "summary": {"new": stats.new, "price_drops": stats.price_drops, "retail": stats.retail,
+                    "shown": len(todays), "searched": stats.searched, "errors": stats.errors},
+        "today": [card(l, "new") for l in todays],
+        "shortlist": [card(l, "shortlisted") for l in shortlisted] + [card(l, "sold") for l in sold],
+        "searches": {
+            "products": [{"name": p.name, "prefer": p.prefer, "queries": p.queries} for p in cfg.products],
+            "areas": [{"name": a.name, "radius_km": a.radius_km} for a in cfg.areas],
+        },
+    }

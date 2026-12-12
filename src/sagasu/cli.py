@@ -1,0 +1,191 @@
+"""Command line: `sagasu run`, `sagasu facebook-login`, `sagasu demo`."""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from dotenv import load_dotenv
+
+from . import config as config_mod
+from .db import DB
+from .geo import Geocoder
+from .pipeline import report_payload, run
+from .publish import Worker, notify, write_local
+
+HOME = Path(os.environ.get("SAGASU_HOME", Path.home() / ".sagasu"))
+log = logging.getLogger("sagasu")
+
+
+def build_adapters(cfg: config_mod.Config, headless: bool, fb_profile: str = "public") -> list:
+    adapters = []
+    src = cfg.sources
+    if src.get("ebay", {}).get("enabled", True):
+        cid, secret = os.environ.get("EBAY_CLIENT_ID"), os.environ.get("EBAY_CLIENT_SECRET")
+        if cid and secret:
+            from .adapters.ebay import EbayAdapter
+            adapters.append(EbayAdapter(cid, secret, str(src.get("ebay", {}).get("category_ids", "3197"))))
+        else:
+            log.warning("eBay skipped: set EBAY_CLIENT_ID and EBAY_CLIENT_SECRET in .env")
+    if src.get("gumtree", {}).get("enabled", True):
+        from .adapters.gumtree import GumtreeAdapter
+        g = src.get("gumtree", {})
+        adapters.append(GumtreeAdapter(HOME / "profiles" / "public", int(g.get("distance_miles", 30)),
+                                       g.get("category", "all"), headless=headless))
+    if src.get("facebook", {}).get("enabled", True):
+        from .adapters.facebook import FacebookAdapter
+        f = src.get("facebook", {})
+        adapters.append(FacebookAdapter(HOME / "profiles" / f"facebook-{fb_profile}",
+                                        int(f.get("radius_km", 50)), headless=headless))
+    return adapters
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    cfg = config_mod.load(args.config)
+    tz = ZoneInfo(cfg.report.get("timezone", "Europe/London"))
+    today = datetime.now(tz).strftime("%Y-%m-%d")
+    HOME.mkdir(parents=True, exist_ok=True)
+    db = DB(HOME / "sagasu.db")
+
+    worker = None
+    statuses = None
+    if os.environ.get("SAGASU_WORKER_URL") and os.environ.get("SAGASU_TOKEN"):
+        worker = Worker(os.environ["SAGASU_WORKER_URL"], os.environ["SAGASU_TOKEN"])
+        try:
+            remote = worker.sync()
+            cfg = config_mod.merge_remote(cfg, remote.get("searches"))
+            statuses = remote.get("statuses")
+        except Exception as e:
+            log.warning("couldn't read changes from the phone: %s", e)
+
+    lookup = None
+    if cfg.retail.get("claude_lookup", {}).get("enabled") and not args.no_claude:
+        try:
+            from .retail import ClaudeLookup
+            c = cfg.retail["claude_lookup"]
+            lookup = ClaudeLookup(db, c.get("model", "claude-opus-5-5"), int(c.get("max_lookups_per_run", 8)))
+        except Exception as e:
+            log.warning("retail lookups off: %s", e)
+
+    # Fill in coordinates for areas added on the phone
+    geocoder = Geocoder(db)
+    for a in cfg.areas:
+        if a.lat is None:
+            loc = geocoder.locate(postcode=a.postcode, place=a.name)
+            if loc:
+                a.lat, a.lon = loc
+
+    adapters = build_adapters(cfg, headless=not args.show_browser)
+    try:
+        todays, stats = run(cfg, db, adapters, geocoder, lookup, statuses=statuses)
+        fb = cfg.sources.get("facebook", {})
+        fb_count = stats.searched.get("facebook", 0)
+        if (fb.get("enabled", True) and fb.get("use_login_fallback")
+                and fb_count < int(fb.get("min_results_logged_out", 5))
+                and (HOME / "profiles" / "facebook-account").exists()):
+            log.info("Facebook logged out returned %d; retrying with your saved login", fb_count)
+            for a in adapters:
+                if a.name == "facebook":
+                    a.close()
+            fb_cfg = config_mod.from_raw(cfg.raw)
+            fb_cfg.products, fb_cfg.areas = cfg.products, cfg.areas
+            fb_cfg.raw["sources"] = {"facebook": dict(fb, enabled=True), "ebay": {"enabled": False},
+                                     "gumtree": {"enabled": False}}
+            fb_adapters = build_adapters(fb_cfg, headless=not args.show_browser, fb_profile="account")
+            adapters = [a for a in adapters if a.name != "facebook"] + fb_adapters
+            more, stats2 = run(fb_cfg, db, fb_adapters, geocoder, lookup)
+            stats.searched["facebook (signed in)"] = stats2.searched.get("facebook", 0)
+            stats.new += stats2.new
+            stats.price_drops += stats2.price_drops
+            stats.retail += stats2.retail
+            seen = {l.id for l in todays}
+            todays = (todays + [l for l in more if l.id not in seen])[: int(cfg.report.get("max_listings", 30))]
+    finally:
+        for a in adapters:
+            try:
+                a.close()
+            except Exception:
+                pass
+
+    payload = report_payload(db, cfg, todays, stats, today)
+    local = write_local(payload, HOME / "reports")
+    log.info("local report: %s", local)
+    db.mark_reported([l.id for l in todays], today)
+    db.commit()
+
+    link = str(local)
+    if worker:
+        try:
+            worker.upload_photos(payload)
+            worker.ingest(payload)
+            link = os.environ["SAGASU_WORKER_URL"].rstrip("/") + "/"
+        except Exception as e:
+            log.error("publishing to the Worker failed: %s", e)
+
+    topic = os.environ.get("NTFY_TOPIC")
+    if topic and not args.no_notify:
+        at = cfg.report.get("notify_at")
+        if at and not args.now:
+            h, m = map(int, at.split(":"))
+            target = datetime.now(tz).replace(hour=h, minute=m, second=0, microsecond=0)
+            wait = (target - datetime.now(tz)).total_seconds()
+            if 0 < wait < 3 * 3600:
+                log.info("waiting %.0f s to send the alert at %s", wait, at)
+                time.sleep(wait)
+        try:
+            notify(topic, payload, link)
+        except Exception as e:
+            log.error("alert failed: %s", e)
+    print(f"{len(todays)} listings in today's report. Sources: {stats.searched}. Errors: {stats.errors or 'none'}")
+    return 0
+
+
+def cmd_facebook_login(args: argparse.Namespace) -> int:
+    """Open a browser window so you can sign in to Facebook once; the login is kept for fallback runs."""
+    from .adapters.browser import Browser
+    b = Browser(HOME / "profiles" / "facebook-account", headless=False)
+    b.page.goto("https://www.facebook.com/marketplace/")
+    input("Sign in to Facebook in the window that opened, then press Enter here to save the login... ")
+    b.close()
+    print("Saved. Sagasu will use this login only when the logged-out search returns too few listings.")
+    return 0
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    """Write a report from sample data, to check the page on your phone without searching."""
+    from .demo import demo_payload
+    path = write_local(demo_payload(), HOME / "reports")
+    print(path)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    load_dotenv(Path.cwd() / ".env")
+    load_dotenv(HOME / ".env")
+    p = argparse.ArgumentParser(prog="sagasu")
+    p.add_argument("-v", "--verbose", action="store_true")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="search, build and send today's report")
+    r.add_argument("--config", default=os.environ.get("SAGASU_CONFIG", "config.yaml"))
+    r.add_argument("--show-browser", action="store_true", help="show the browser window while searching")
+    r.add_argument("--now", action="store_true", help="send the alert straight away")
+    r.add_argument("--no-notify", action="store_true")
+    r.add_argument("--no-claude", action="store_true", help="skip paid retail-price lookups")
+    r.set_defaults(fn=cmd_run)
+    sub.add_parser("facebook-login", help="save a Facebook login for the fallback").set_defaults(fn=cmd_facebook_login)
+    sub.add_parser("demo", help="write a sample report").set_defaults(fn=cmd_demo)
+    args = p.parse_args(argv)
+    HOME.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+                        handlers=[logging.StreamHandler(sys.stderr), logging.FileHandler(HOME / "sagasu.log")])
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

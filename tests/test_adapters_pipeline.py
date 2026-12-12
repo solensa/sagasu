@@ -1,0 +1,167 @@
+"""Adapter parsing and a full pipeline run with fake marketplaces.
+
+The card and API shapes here are written to match each site as documented or
+as last seen; they are not captured from the live sites, which this test
+environment can't reach. Re-check them on the first real run.
+"""
+import json
+from pathlib import Path
+
+import httpx
+
+from sagasu import config as config_mod
+from sagasu.adapters import ebay, facebook, gumtree
+from sagasu.db import DB
+from sagasu.models import Listing
+from sagasu.pipeline import report_payload, run
+from sagasu.publish import write_local
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_facebook_cards():
+    cards = [
+        {"href": "https://www.facebook.com/marketplace/item/123456789/?ref=search", "imgs": ["https://scontent.x/1.jpg"],
+         "text": "£80\n£110\nMid century teak console table\nBrockenhurst, United Kingdom"},
+        {"href": "https://www.facebook.com/marketplace/item/222/", "imgs": [], "text": "Free\nOak ladder shelf\nLondon, United Kingdom"},
+        {"href": "https://www.facebook.com/groups/1", "text": "not a listing"},
+    ]
+    out = facebook.parse_cards(cards)
+    assert [l.source_id for l in out] == ["123456789", "222"]
+    a, b = out
+    assert a.price == 80 and a.price_drop_from == 110 and a.location_text == "Brockenhurst, United Kingdom"
+    assert a.url == "https://www.facebook.com/marketplace/item/123456789/"
+    assert b.price == 0 and b.title == "Oak ladder shelf"
+
+
+def test_facebook_detail():
+    l = Listing("facebook", "1", "u", "Teak side table", 40)
+    page = {"meta": {"og:description": "short"}, "text":
+            "Teak side table\n£40\nListed 2 hours ago in Lymington, United Kingdom\nDetails\nCondition\nUsed - good\n"
+            "Seller's description\nLovely G Plan side table. H50 x W45 x D40cm. Small scratch on top.\nSee less\n"}
+    facebook.parse_detail(l, page)
+    assert "G Plan" in l.description and l.location_text == "Lymington, United Kingdom"
+    assert l.condition_label == "Used - good"
+
+
+def test_gumtree_cards_and_detail():
+    cards = [{"href": "/p/tables/mid-century-teak-side-table/1490001234", "imgs": ["https://img.gumtree.com/a.jpg"],
+              "title": "Mid century teak side table", "price": "£35", "location": "Cherry Hinton, Cambridgeshire", "text": ""},
+             {"href": "/p/sofas/x/1490009999", "imgs": [], "title": "", "price": "", "location": "",
+              "text": "2 days ago\nOak ladder shelf\nSouthampton, Hampshire\n£20"}]
+    out = gumtree.parse_cards(cards)
+    assert out[0].source_id == "1490001234" and out[0].price == 35
+    assert out[0].url == "https://www.gumtree.com/p/tables/mid-century-teak-side-table/1490001234"
+    assert out[1].title == "Oak ladder shelf" and out[1].location_text == "Southampton, Hampshire" and out[1].price == 20
+    ld = json.dumps({"@type": "Product", "description": "RRP £250. Height 50cm, width 40cm",
+                     "image": ["https://i/1.jpg", "https://i/2.jpg"], "offers": {"price": "35"}})
+    gumtree.parse_detail(out[0], {"meta": {}, "ld": [ld]})
+    assert out[0].images == ["https://i/1.jpg", "https://i/2.jpg"] and "RRP" in out[0].description
+
+
+def test_ebay_search_and_details():
+    calls = []
+
+    def handler(req: httpx.Request):
+        calls.append(req)
+        if req.url.path.endswith("/token"):
+            return httpx.Response(200, json={"access_token": "T", "expires_in": 7200})
+        if req.url.path.endswith("/item_summary/search"):
+            return httpx.Response(200, json={"itemSummaries": [{
+                "itemId": "v1|1234|0", "title": "Ercol Windsor side table", "price": {"value": "45.00", "currency": "GBP"},
+                "image": {"imageUrl": "https://i.ebayimg.com/images/g/a/s-l225.jpg"},
+                "additionalImages": [{"imageUrl": "https://i.ebayimg.com/images/g/b/s-l225.jpg"}],
+                "itemLocation": {"postalCode": "SO41****", "country": "GB"}, "condition": "Used",
+                "itemWebUrl": "https://www.ebay.co.uk/itm/1234"}]})
+        if "/item/" in req.url.path:
+            return httpx.Response(200, json={"description": "<p>Height 50cm<br>Width 45cm</p>",
+                                             "itemLocation": {"city": "Lymington", "postalCode": "SO41****"}})
+        return httpx.Response(404)
+
+    client = httpx.Client(base_url=ebay.API, transport=httpx.MockTransport(handler))
+    ad = ebay.EbayAdapter("id", "secret", client=client)
+    cfg = config_mod.load(ROOT / "config.yaml")
+    out = ad.search(cfg.products[0], "side table", cfg.areas[0])
+    q = dict(calls[1].url.params)
+    assert "pickupPostalCode:SO419AZ" in q["filter"] and "pickupRadiusUnit:km" in q["filter"]
+    assert calls[1].headers["X-EBAY-C-MARKETPLACE-ID"] == "EBAY_GB"
+    l = out[0]
+    assert l.price == 45 and l.images[0].endswith("s-l1600.jpg") and len(l.images) == 2
+    ad.details(l)
+    assert "Height 50cm" in l.description and l.location_text.startswith("Lymington")
+
+
+class FakeAdapter:
+    max_queries_per_product = 1
+
+    def __init__(self, name, listings):
+        self.name, self.listings = name, listings
+        self.available = {}
+
+    def search(self, product, query, area):
+        return [Listing.from_dict(l.to_dict()) for l in self.listings if l.area in ("", area.name)]
+
+    def details(self, l):
+        l.detail_fetched = True
+        return l
+
+    def is_available(self, l):
+        return self.available.get(l.id, True)
+
+    def close(self):
+        pass
+
+
+class FakeGeo:
+    PLACES = {"brockenhurst": (50.8167, -1.5733), "hackney": (51.545, -0.0553), "cherry hinton": (52.186, 0.176),
+              "manchester": (53.48, -2.24)}
+
+    def locate(self, postcode="", place=""):
+        return self.PLACES.get(place.split(",")[0].strip().lower())
+
+
+def test_pipeline_end_to_end(tmp_path):
+    cfg = config_mod.load(ROOT / "config.yaml")
+    fb = FakeAdapter("facebook", [
+        Listing("facebook", "1", "https://fb/1", "Mid century teak console table", 80, "Brockenhurst",
+                images=["https://img/1.jpg", "https://img/2.jpg"],
+                description="H76 x W110 x D35cm, ring mark on top. RRP £400"),
+        Listing("facebook", "2", "https://fb/2", "PS5 console", 300, "Hackney"),
+        Listing("facebook", "3", "https://fb/3", "Teak side table", 30, "Manchester"),   # too far
+    ])
+    gt = FakeAdapter("gumtree", [
+        Listing("gumtree", "9", "https://gt/9", "Teak console table mid century", 82, "Brockenhurst"),  # duplicate
+        Listing("gumtree", "8", "https://gt/8", "MUJI oak stacking shelf 3 tier", 45, "Hackney"),
+    ])
+    db = DB(tmp_path / "s.db")
+    todays, stats = run(cfg, db, [fb, gt], FakeGeo(), lookup=None)
+    ids = [l.id for l in todays]
+    assert set(ids) == {"facebook:1", "gumtree:8"}
+    assert stats.duplicates == 1
+    console = next(l for l in todays if l.id == "facebook:1")
+    assert console.area == "Lymington" and 5 < console.distance_km < 10
+    assert console.dims == "H 76 × W 110 × D 35 cm" and console.condition_issues == ["ring marks"]
+    assert console.retail["kind"] == "seller" and console.retail["saving"] == 320
+    muji = next(l for l in todays if l.id == "gumtree:8")
+    assert muji.retail["kind"] == "table" and muji.retail["saving"] == 104 and muji.retail["saving_pct"] == 70
+
+    payload = report_payload(db, cfg, todays, stats, "2026-12-13")
+    db.mark_reported(ids, "2026-12-13")
+    html = write_local(payload, tmp_path).read_text()
+    assert "Mid century teak console table" in html and "/*__SAGASU_DATA__*/" not in html
+
+    # Next morning: nothing new, but the console's price drops and the MUJI shelf is shortlisted then sold
+    db.set_status("gumtree:8", "shortlisted")
+    fb.listings[0].price = 65
+    gt.available["gumtree:8"] = False
+    gt.listings = [l for l in gt.listings if l.source_id != "8"]
+    todays2, stats2 = run(cfg, db, [fb, gt], FakeGeo(), lookup=None)
+    assert [l.id for l in todays2] == ["facebook:1"] and todays2[0].price_drop_from == 80
+    assert stats2.new == 0 and stats2.sold == 1
+    p2 = report_payload(db, cfg, todays2, stats2, "2026-12-14")
+    assert [(c["id"], c["status"]) for c in p2["shortlist"]] == [("gumtree:8", "sold")]
+
+    # Dismissed on the phone: never shown again, even after another drop
+    fb.listings[0].price = 50
+    todays3, _ = run(cfg, db, [fb, gt], FakeGeo(), lookup=None, statuses={"facebook:1": "dismissed"})
+    assert todays3 == []
