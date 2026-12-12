@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -64,26 +65,62 @@ def _release() -> None:
         _pw, _pw_users = None, 0
 
 
+class BrowserGone(RuntimeError):
+    """The browser window kept closing (crashed, or closed by hand). The site is skipped for this run."""
+
+
 class Browser:
     """One persistent browser profile. Each profile keeps its own cookies."""
+
+    MAX_RELAUNCHES = 2
 
     def __init__(self, profile_dir: Path, headless: bool = True, min_delay: float = 4, max_delay: float = 9):
         self.min_delay, self.max_delay = min_delay, max_delay
         profile_dir.mkdir(parents=True, exist_ok=True)
         self._pw = _playwright()
-        kwargs: dict[str, Any] = dict(headless=headless, locale="en-GB", timezone_id="Europe/London",
-                                      viewport={"width": 1280, "height": 900})
+        self._kwargs: dict[str, Any] = dict(headless=headless, locale="en-GB", timezone_id="Europe/London",
+                                            viewport={"width": 1280, "height": 900},
+                                            # Playwright turns Chrome's sandbox off by default (needed in Linux
+                                            # containers); on a Mac keep it on, which also drops the
+                                            # "unsupported command-line flag: --no-sandbox" banner.
+                                            chromium_sandbox=sys.platform == "darwin")
+        self._profile = profile_dir
+        self.relaunches = 0
         try:
-            try:
-                # The installed Google Chrome looks most like a normal visitor
-                self.ctx = self._pw.chromium.launch_persistent_context(str(profile_dir), channel="chrome", **kwargs)
-            except Exception:
-                self.ctx = self._pw.chromium.launch_persistent_context(str(profile_dir), **kwargs)
+            self._launch()
         except Exception:
             _release()
+            self._pw = None
             raise
-        self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
         self._last = 0.0
+
+    def _launch(self) -> None:
+        try:
+            # The installed Google Chrome looks most like a normal visitor
+            self.ctx = self._pw.chromium.launch_persistent_context(str(self._profile), channel="chrome", **self._kwargs)
+        except Exception:
+            self.ctx = self._pw.chromium.launch_persistent_context(str(self._profile), **self._kwargs)
+        self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
+
+    def ensure(self) -> None:
+        """Reopen the window if it closed. Gives up after a couple of tries so the run moves on."""
+        try:
+            if not self.page.is_closed():
+                self.page.title()            # cheap round trip: fails if the browser has gone
+                return
+        except Exception:
+            pass
+        if self.relaunches >= self.MAX_RELAUNCHES:
+            raise BrowserGone("the browser window closed repeatedly")
+        self.relaunches += 1
+        try:
+            self.ctx.close()
+        except Exception:
+            pass
+        try:
+            self._launch()
+        except Exception as e:
+            raise BrowserGone(f"couldn't reopen the browser: {e}") from e
 
     def pause(self) -> None:
         wait = random.uniform(self.min_delay, self.max_delay) - (time.time() - self._last)
@@ -92,6 +129,7 @@ class Browser:
         self._last = time.time()
 
     def goto(self, url: str, wait_selector: str | None = None, timeout: float = 25000) -> int | None:
+        self.ensure()
         self.pause()
         resp = self.page.goto(url, wait_until="domcontentloaded", timeout=timeout)
         if wait_selector:
@@ -115,11 +153,18 @@ class Browser:
 
     def scroll(self, times: int = 3) -> None:
         for _ in range(times):
-            self.page.mouse.wheel(0, random.randint(1400, 2200))
+            try:
+                self.page.mouse.wheel(0, random.randint(1400, 2200))
+            except Exception:
+                return          # page went away mid-scroll; read what loaded
             time.sleep(random.uniform(1.2, 2.4))
 
     def cards(self, selector: str) -> list[dict[str, Any]]:
-        return self.page.evaluate(CARD_JS, selector)
+        try:
+            return self.page.evaluate(CARD_JS, selector)
+        except Exception:
+            self.ensure()       # raises BrowserGone if it can't come back
+            return []
 
     def meta(self) -> dict[str, Any]:
         return self.page.evaluate(META_JS)

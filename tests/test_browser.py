@@ -48,3 +48,37 @@ def test_adapter_that_fails_to_start_is_skipped(monkeypatch, tmp_path):
     errors = {}
     assert cli.build_adapters(cfg, headless=True, errors=errors) == []
     assert "facebook" in errors and "no browser" in errors["facebook"]
+
+
+@pytest.mark.skipif(not _have_browser(), reason="no browser installed")
+def test_closed_window_is_reopened_then_given_up(tmp_path):
+    from sagasu.adapters.browser import Browser, BrowserGone
+    page = tmp_path / "p.html"
+    page.write_text("<p>hi</p>")
+    b = Browser(tmp_path / "a")
+    for _ in range(Browser.MAX_RELAUNCHES):
+        b.ctx.close()                       # as if the window was closed by hand
+        b.goto(page.as_uri())               # reopens and carries on
+        assert b.page.title() == "" and "hi" in b.page.content()
+    b.ctx.close()
+    with pytest.raises(BrowserGone):
+        b.goto(page.as_uri())
+    b.close()
+
+
+def test_collect_skips_a_site_whose_browser_is_gone():
+    from sagasu.adapters.browser import BrowserGone
+    from sagasu.pipeline import RunStats, collect
+
+    class Dying:
+        name, max_queries_per_product, calls = "gumtree", 2, 0
+
+        def search(self, product, query, area):
+            self.calls += 1
+            raise BrowserGone("closed")
+
+    cfg = config_mod.from_raw({"areas": [{"name": "A"}, {"name": "B"}],
+                               "products": [{"name": "X", "queries": ["x", "y"]}]})
+    ad, stats = Dying(), RunStats()
+    collect(cfg, [ad], stats)
+    assert ad.calls == 1 and "closed" in stats.errors["gumtree"]

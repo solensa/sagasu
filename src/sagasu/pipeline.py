@@ -47,21 +47,31 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
     found: dict[str, Listing] = {}
     for ad in adapters:
         n = 0
+        total = sum(len(p.queries[: ad.max_queries_per_product]) for p in cfg.products) * len(cfg.areas)
+        log.info("%s: starting %d searches", ad.name, total)
         for product in cfg.products:
             for query in product.queries[: ad.max_queries_per_product]:
                 for area in cfg.areas:
+                    if getattr(ad, "gone", False):
+                        break
                     try:
                         results = ad.search(product, query, area)
                     except Exception as e:
                         log.warning("%s search failed (%s, %s): %s", ad.name, query, area.name, e)
                         stats.errors[ad.name] = str(e)[:300]
+                        if type(e).__name__ == "BrowserGone":
+                            log.warning("%s: skipping its remaining searches today", ad.name)
+                            ad.gone = True
                         continue
+                    log.info("%s: %r near %s: %d listings", ad.name, query, area.name, len(results))
                     for l in results:
                         l.product = l.product or product.name   # the search that found it, as a hint
                         l.area = l.area or area.name
                         found.setdefault(l.id, l)
                     n += len(results)
         stats.searched[ad.name] = n
+        if hasattr(ad, "_b"):
+            ad.close()   # close this site's browser window; it reopens if details are needed later
         log.info("%s: %d results", ad.name, n)
     return list(found.values())
 

@@ -86,8 +86,9 @@ class GumtreeAdapter:
     max_queries_per_product = 2
 
     def __init__(self, profile_dir: Path, distance_miles: int = 30, category: str = "all", headless: bool = True):
-        from .browser import Browser
-        self.b = Browser(profile_dir, headless=headless)
+        # The browser opens on first use, so only the site being searched has a window open
+        self._browser_args = dict(profile_dir=profile_dir, headless=headless)
+        self._b = None
         self.distance = distance_miles
         self.category = category
         self._consented = False
@@ -105,11 +106,15 @@ class GumtreeAdapter:
         return parse_cards(self.b.cards("a[href*='/p/']"))
 
     def details(self, listing: Listing) -> Listing:
+        if getattr(self, "gone", False):
+            return listing
         self.b.goto(listing.url)
         self._consent()
         return parse_detail(listing, self.b.meta())
 
     def is_available(self, listing: Listing) -> bool | None:
+        if getattr(self, "gone", False):
+            return None
         status = self.b.goto(listing.url)
         if status in (404, 410):
             return False
@@ -118,5 +123,14 @@ class GumtreeAdapter:
             return False
         return True
 
+    @property
+    def b(self):
+        if self._b is None:
+            from .browser import Browser
+            self._b = Browser(**self._browser_args)
+        return self._b
+
     def close(self) -> None:
-        self.b.close()
+        if self._b is not None:
+            self._b.close()
+            self._b = None

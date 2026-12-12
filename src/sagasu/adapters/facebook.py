@@ -83,8 +83,9 @@ class FacebookAdapter:
     max_queries_per_product = 1   # keep the number of page loads low
 
     def __init__(self, profile_dir: Path, radius_km: int = 50, headless: bool = True):
-        from .browser import Browser
-        self.b = Browser(profile_dir, headless=headless, min_delay=6, max_delay=14)
+        # The browser opens on first use, so only the site being searched has a window open
+        self._browser_args = dict(profile_dir=profile_dir, headless=headless, min_delay=6, max_delay=14)
+        self._b = None
         self.radius = radius_km
         self.blocked = False
 
@@ -106,6 +107,8 @@ class FacebookAdapter:
         return parse_cards(cards)
 
     def details(self, listing: Listing) -> Listing:
+        if getattr(self, "gone", False):
+            return listing
         if self.blocked:
             return listing
         self.b.goto(listing.url)
@@ -113,6 +116,8 @@ class FacebookAdapter:
         return parse_detail(listing, self.b.meta())
 
     def is_available(self, listing: Listing) -> bool | None:
+        if getattr(self, "gone", False):
+            return None
         status = self.b.goto(listing.url)
         self._dismiss()
         page = self.b.meta()
@@ -122,5 +127,14 @@ class FacebookAdapter:
             return None
         return True
 
+    @property
+    def b(self):
+        if self._b is None:
+            from .browser import Browser
+            self._b = Browser(**self._browser_args)
+        return self._b
+
     def close(self) -> None:
-        self.b.close()
+        if self._b is not None:
+            self._b.close()
+            self._b = None
