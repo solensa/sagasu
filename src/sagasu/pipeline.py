@@ -141,6 +141,10 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
             dropped_far += 1
     if dropped_far:
         log.info("dropped %d listings outside your areas or with no usable location", dropped_far)
+    per_area: dict[str, int] = {}
+    for l in kept:
+        per_area[l.area or "unknown"] = per_area.get(l.area or "unknown", 0) + 1
+    log.info("matching listings by area: %s", ", ".join(f"{a} {n}" for a, n in sorted(per_area.items())) or "none")
     stats.matched = len(kept)
 
     # 4. Store, spot new listings and price drops; skip dismissed, sold and duplicates
@@ -233,7 +237,21 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
         stats.claude_usd = lookup.spent_usd
     db.commit()
     log.info("run finished: %s", stats)
-    return survivors[: int(cfg.report.get("max_listings", 30))], stats
+    return pick_for_report(survivors, cfg, int(cfg.report.get("max_listings", 30))), stats
+
+
+def pick_for_report(ranked: list[Listing], cfg: Config, limit: int) -> list[Listing]:
+    """Best listings first, but give every area a fair share so one busy area can't crowd the others out."""
+    if len(ranked) <= limit or not cfg.areas:
+        return ranked[:limit]
+    share = max(1, limit // (2 * len(cfg.areas)))
+    picked: list[Listing] = []
+    for area in cfg.areas:
+        picked += [l for l in ranked if l.area == area.name][:share]
+    ids = {l.id for l in picked}
+    picked += [l for l in ranked if l.id not in ids][: limit - len(picked)]
+    order = {l.id: i for i, l in enumerate(ranked)}
+    return sorted(picked, key=lambda l: order[l.id])
 
 
 def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, date: str) -> dict[str, Any]:

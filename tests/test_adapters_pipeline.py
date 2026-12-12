@@ -209,3 +209,15 @@ def test_retail_lookup_switches_off_without_credentials(tmp_path, caplog):
         l = Listing("ebay", str(i), "u", f"Habitat shelf {i}", 20, brand="Habitat", brand_kind="current")
         assert retail.compare(l, {"table": []}, lk) is None
     assert NoAuth.calls == 1 and lk.remaining == 0
+
+
+def test_report_gives_each_area_a_share():
+    from types import SimpleNamespace
+    from sagasu.models import Listing
+    from sagasu.pipeline import pick_for_report
+    cfg = SimpleNamespace(areas=[SimpleNamespace(name=n) for n in ("Lymington", "London", "Cambridge")])
+    ranked = [Listing(source="gumtree", source_id=f"l{i}", title="x", url="u", price=10, area="Lymington") for i in range(40)]
+    ranked += [Listing(source="gumtree", source_id=f"c{i}", title="x", url="u", price=10, area="Cambridge") for i in range(3)]
+    out = pick_for_report(ranked, cfg, 30)
+    assert len(out) == 30
+    assert sum(1 for l in out if l.area == "Cambridge") == 3
