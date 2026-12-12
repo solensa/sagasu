@@ -16,7 +16,7 @@ from . import config as config_mod
 from .db import DB
 from .geo import Geocoder
 from .pipeline import report_payload, run
-from .publish import Worker, notify, write_local
+from .publish import Worker, notify, usage_summary, write_local
 
 HOME = Path(os.environ.get("SAGASU_HOME", Path.home() / ".sagasu"))
 log = logging.getLogger("sagasu")
@@ -112,20 +112,36 @@ def cmd_run(args: argparse.Namespace) -> int:
             except Exception:
                 pass
 
+    # Claude price-check spend: today's run and the month so far
+    spent = lookup.spent_usd if lookup else 0.0
+    month_key = f"claude_spend:{today[:7]}"
+    month = (db.kv_get(month_key) or (0.0, ""))[0] + spent
+    db.kv_put(month_key, month)
+    claude = {"today": spent, "month": month}
+
     payload = report_payload(db, cfg, todays, stats, today)
-    local = write_local(payload, HOME / "reports")
-    log.info("local report: %s", local)
+    payload["usage"] = usage_summary(None, claude)
     db.mark_reported([l.id for l in todays], today)
     db.commit()
 
-    link = str(local)
+    link = ""
     if worker:
         try:
-            worker.upload_photos(payload)
+            store = worker.usage().get("photo_store", "r2")
+            worker.upload_photos(payload, store)
+            try:
+                payload["usage"] = usage_summary(worker.usage(), claude)
+            except Exception as e:
+                log.warning("couldn't read storage usage: %s", e)
             worker.ingest(payload)
             link = os.environ["SAGASU_WORKER_URL"].rstrip("/") + "/"
         except Exception as e:
             log.error("publishing to the Worker failed: %s", e)
+    local = write_local(payload, HOME / "reports")
+    log.info("local report: %s", local)
+    link = link or str(local)
+    for w in payload["usage"]["warnings"]:
+        log.warning("usage: %s", w)
 
     topic = os.environ.get("NTFY_TOPIC")
     if topic and not args.no_notify:

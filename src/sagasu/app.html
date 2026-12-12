@@ -195,14 +195,24 @@ function card(l) {
     </div></article>`;
 }
 
+function usageLine() {
+  const u = DATA.usage;
+  if (!u) return "";
+  const bits = [];
+  if (u.used_mb != null) bits.push(`${u.store === "r2" ? "Photo storage" : "Storage"} ${u.used_mb < 10 ? u.used_mb : Math.round(u.used_mb)} MB of ${u.limit_mb} MB free (${u.pct}%)`);
+  bits.push(`Price checks $${(u.claude_today_usd || 0).toFixed(2)} today, $${(u.claude_month_usd || 0).toFixed(2)} this month`);
+  const warn = u.pct >= 50;
+  return `<div class="foot" style="font-size:12px;padding-top:0${warn ? ";color:var(--mustard);font-weight:600" : ""}">${esc(bits.join(" · "))}</div>`;
+}
+
 function viewToday() {
   const hidden = LOCAL ? localStore.get("dismissed", []) : [];
   const list = DATA.today.filter((l) => !hidden.includes(l.id) &&
     (state.product === "All" || l.product === state.product) &&
     (state.area === "All areas" || l.area === state.area));
-  if (!DATA.today.length) return `<div class="empty">No new listings matched your searches today.<br>Sagasu will look again tomorrow at 08:00.</div>`;
+  if (!DATA.today.length) return `<div class="empty">No new listings matched your searches today.<br>Sagasu will look again tomorrow at 08:00.</div>` + usageLine();
   if (!list.length) return `<div class="empty">No finds match this filter.<br>Try another product or area.</div>`;
-  return list.map(card).join("") + `<div class="foot">That's everything for today.</div>`;
+  return list.map(card).join("") + `<div class="foot">That's everything for today.</div>` + usageLine();
 }
 
 function viewShortlist() {

@@ -26,6 +26,7 @@ class RunStats:
     duplicates: int = 0
     sold: int = 0
     retail: int = 0
+    claude_usd: float = 0.0
 
 
 def nearest_area(l: Listing, cfg: Config) -> tuple[str, float] | None:
@@ -192,6 +193,8 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
         return s
 
     survivors.sort(key=rank, reverse=True)
+    if lookup is not None:
+        stats.claude_usd = lookup.spent_usd
     db.commit()
     log.info("run finished: %s", stats)
     return survivors[: int(cfg.report.get("max_listings", 30))], stats

@@ -20,6 +20,17 @@ from .models import Listing
 
 log = logging.getLogger(__name__)
 CACHE_DAYS = 30
+# List prices used to estimate spend (USD). Claude Opus 5.5: $4 / $20 per million tokens; web search $10 per 1,000.
+PRICE_IN, PRICE_OUT, PRICE_SEARCH = 4 / 1e6, 20 / 1e6, 10 / 1e3
+
+
+def cost_of(usage: Any) -> float:
+    if usage is None:
+        return 0.0
+    g = lambda k: getattr(usage, k, 0) or 0
+    tokens_in = g("input_tokens") + g("cache_creation_input_tokens") + g("cache_read_input_tokens")
+    searches = getattr(getattr(usage, "server_tool_use", None), "web_search_requests", 0) or 0
+    return tokens_in * PRICE_IN + g("output_tokens") * PRICE_OUT + searches * PRICE_SEARCH
 
 SCHEMA = {
     "type": "object",
@@ -69,6 +80,8 @@ class ClaudeLookup:
         import anthropic
         self.client = anthropic.Anthropic()
         self.db, self.model, self.remaining = db, model, max_lookups
+        self.spent_usd = 0.0
+        self.lookups = 0
 
     def lookup(self, listing: Listing) -> dict[str, Any] | None:
         key = cache_key(listing)
@@ -80,6 +93,7 @@ class ClaudeLookup:
         if self.remaining <= 0:
             return None
         self.remaining -= 1
+        self.lookups += 1
         try:
             result = self._ask(listing)
         except Exception as e:  # network, auth, refusal: skip, don't fail the run
@@ -102,6 +116,7 @@ class ClaudeLookup:
                         "user_location": {"type": "approximate", "country": "GB"}}],
                 messages=messages,
             )
+            self.spent_usd += cost_of(getattr(resp, "usage", None))
             if resp.stop_reason == "pause_turn":
                 messages = messages + [{"role": "assistant", "content": resp.content}]
                 continue

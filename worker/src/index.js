@@ -82,6 +82,29 @@ const photos = {
   },
 };
 
+// Free-plan allowances: going past them makes requests fail on the free plan
+// (no card), so these are about keeping the report working, not about bills.
+const LIMITS = { d1_db_bytes: 500e6, r2_bytes: 10e9 };
+const RETENTION_DAYS = { r2: 30, d1: 14 };   // the database is smaller, so photos stored there go sooner
+
+async function usage(env) {
+  const store = env.IMAGES ? "r2" : "d1";
+  const sizeRes = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(length(data)),0) AS b FROM photos").first();
+  const meta = (await env.DB.prepare("SELECT 1").run()).meta || {};
+  let photos_bytes = sizeRes.b, photos_count = sizeRes.n;
+  if (store === "r2") {
+    photos_bytes = 0; photos_count = 0;
+    let cursor;
+    do {
+      const page = await env.IMAGES.list({ cursor });
+      for (const o of page.objects) { photos_bytes += o.size; photos_count++; }
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+  }
+  return { photo_store: store, photos_bytes, photos_count, db_bytes: meta.size_after ?? null,
+           limits: LIMITS, retention_days: RETENTION_DAYS[store] };
+}
+
 // ---- data helpers ---------------------------------------------------------
 
 async function latestReport(env) {
@@ -173,6 +196,10 @@ async function handle(req, env) {
     const { results } = await env.DB.prepare("SELECT id, status FROM listings WHERE changed_by_phone = 1").all();
     return json({ statuses: Object.fromEntries(results.map((r) => [r.id, r.status])), searches: await overrides(env) });
   }
+  if (p === "/api/usage" && req.method === "GET") {
+    if (!mac) return json({ error: "unauthorised" }, 401);
+    return json(await usage(env));
+  }
   if (p.startsWith("/api/img/") && req.method === "PUT") {
     if (!mac) return json({ error: "unauthorised" }, 401);
     const key = p.slice("/api/img/".length);
@@ -237,10 +264,10 @@ async function handle(req, env) {
   return json({ error: "not found" }, 404);
 }
 
-// Daily tidy-up: photos older than 30 days that aren't on the shortlist, and old listings
+// Daily tidy-up: photos past their retention (30 days in R2, 14 in the database) that aren't on the shortlist, and old listings
 async function cleanup(env) {
   const keep = new Set((await env.DB.prepare("SELECT id FROM listings WHERE status='shortlisted'").all()).results.map((r) => r.id));
-  await photos.cleanup(env, keep, Date.now() - 30 * 86400e3);
+  await photos.cleanup(env, keep, Date.now() - RETENTION_DAYS[env.IMAGES ? "r2" : "d1"] * 86400e3);
   await env.DB.prepare("DELETE FROM listings WHERE status IN ('new','reported','sold') AND updated_at < datetime('now','-90 days')").run();
 }
 
