@@ -195,6 +195,7 @@ class Browser:
         except Exception as e:
             info["html_error"] = str(e)
         info["cards_found"] = len(cards or [])
+        info["outside_search_skipped"] = sum(1 for c in (cards or []) if c.get("nearby"))
         info["first_cards"] = (cards or [])[:5]
         (folder / "info.json").write_text(json.dumps(info, indent=2, ensure_ascii=False))
         return folder
