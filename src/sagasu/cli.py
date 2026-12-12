@@ -47,7 +47,7 @@ def build_adapters(cfg: config_mod.Config, headless: bool, fb_profile: str = "pu
         from .adapters.gumtree import GumtreeAdapter
         g = src.get("gumtree", {})
         start("gumtree", lambda: GumtreeAdapter(HOME / "profiles" / "public", int(g.get("distance_miles", 30)),
-                                                g.get("category", "all"), headless=headless))
+                                                g.get("category", "home-garden"), headless=headless))
     if src.get("facebook", {}).get("enabled", True):
         from .adapters.facebook import FacebookAdapter
         f = src.get("facebook", {})
@@ -213,7 +213,7 @@ def cmd_debug(args: argparse.Namespace) -> int:
         error = e
     try:
         if results or error or not ad._snapshot_saved:
-            ad._maybe_snapshot([], query, area, force=True)
+            ad._maybe_snapshot([], query, area, force=True)   # uses the cards the search saw
     except Exception as e:
         print(f"Couldn't save a snapshot: {e}")
     folder = (sorted((HOME / "debug").glob(f"{args.site}-*")) or [None])[-1]

@@ -59,6 +59,19 @@ def test_gumtree_cards_and_detail():
     assert out[0].images == ["https://i/1.jpg", "https://i/2.jpg"] and "RRP" in out[0].description
 
 
+def test_gumtree_real_card_shape_and_nearby_results():
+    # Shape taken from a real Gumtree results page (December 2026)
+    card = {"href": "https://www.gumtree.com/p/other-wardrobes-shelving-storage/3-tier-ladder-shelf/1804308775",
+            "text": "1/4\n3-Tier Ladder Shelf\nCollection only\nA 3-tier ladder shelf\nSouthville, Bristol\n£\n16",
+            "imgs": ["https://img.gumtree.com/abc/86"], "title": "3-Tier Ladder Shelf", "price": "£\n16",
+            "location": "Southville, Bristol", "description": "A 3-tier ladder shelf in fair condition.", "nearby": False}
+    l = gumtree.parse_cards([card])[0]
+    assert (l.source_id, l.title, l.price, l.location_text) == ("1804308775", "3-Tier Ladder Shelf", 16, "Southville, Bristol")
+    assert l.description.startswith("A 3-tier") and l.url.startswith("https://www.gumtree.com/p/")
+    assert gumtree.parse_cards([dict(card, nearby=True)]) == []      # "Results from outside your search"
+    assert "search_category=home-garden" in gumtree.search_url("ladder shelf", config_mod.Area("Lymington"), 30)
+
+
 def test_ebay_search_and_details():
     calls = []
 

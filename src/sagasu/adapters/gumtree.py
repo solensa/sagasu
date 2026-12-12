@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode, urljoin
+from urllib.parse import urlencode, urljoin, urlparse
 
 from ..config import Area, Product
 from ..models import Listing
@@ -15,7 +15,9 @@ BASE = "https://www.gumtree.com"
 ID_RE = re.compile(r"/p/[^?#]*?/(\d{6,})")
 
 
-def search_url(query: str, area: Area, distance_miles: int, category: str = "all") -> str:
+def search_url(query: str, area: Area, distance_miles: int, category: str = "home-garden") -> str:
+    # With "all", Gumtree guesses one narrow sub-category from the words (for example
+    # "ladder shelf" becomes "Other Wardrobes, Shelving & Storage") and misses most ads.
     return f"{BASE}/search?" + urlencode({
         "search_category": category, "q": query, "search_location": area.gumtree or area.name,
         "distance": distance_miles, "sort": "date"})
@@ -25,7 +27,7 @@ def parse_cards(cards: list[dict[str, Any]]) -> list[Listing]:
     out: list[Listing] = []
     for c in cards:
         m = ID_RE.search(c.get("href", ""))
-        if not m:
+        if not m or c.get("nearby"):
             continue
         lines = [l.strip() for l in (c.get("text") or "").splitlines() if l.strip()]
         price_txt = c.get("price") or next((l for l in lines if "£" in l or l.lower() == "free"), "")
@@ -41,8 +43,9 @@ def parse_cards(cards: list[dict[str, Any]]) -> list[Listing]:
                 pass
         if not title:
             continue
-        out.append(Listing(source="gumtree", source_id=m.group(1), url=urljoin(BASE, c["href"].split("?")[0]),
+        out.append(Listing(source="gumtree", source_id=m.group(1), url=urljoin(BASE, urlparse(c["href"]).path),
                            title=title, price=parse_price(price_txt), location_text=loc,
+                           description=c.get("description", "") or "",
                            images=[i for i in c.get("imgs", []) if i.startswith("http")][:1]))
     return out
 
@@ -85,7 +88,7 @@ class GumtreeAdapter:
     name = "gumtree"
     max_queries_per_product = 2
 
-    def __init__(self, profile_dir: Path, distance_miles: int = 30, category: str = "all", headless: bool = True):
+    def __init__(self, profile_dir: Path, distance_miles: int = 30, category: str = "home-garden", headless: bool = True):
         # The browser opens on first use, so only the site being searched has a window open
         self._browser_args = dict(profile_dir=profile_dir, headless=headless)
         self._b = None
@@ -106,6 +109,7 @@ class GumtreeAdapter:
         self._consent()
         self.b.scroll(2)
         cards = self.b.cards("a[href*='/p/']")
+        self.last_cards = cards
         self._maybe_snapshot(cards, query, area)
         return parse_cards(cards)
 
@@ -128,6 +132,8 @@ class GumtreeAdapter:
         return True
 
     def _maybe_snapshot(self, cards: list, query: str, area: Area, force: bool = False) -> None:
+        if not cards and force:
+            cards = getattr(self, "last_cards", [])
         if (cards and not force) or self.debug_dir is None or (self._snapshot_saved and not force):
             return
         self._snapshot_saved = True

@@ -104,6 +104,7 @@ class FacebookAdapter:
         self.b.scroll(3)
         self._dismiss()
         cards = self.b.cards("a[href*='/marketplace/item/']")
+        self.last_cards = cards
         self._maybe_snapshot(cards, query, area)
         if not cards and LOGIN_WALL.search(self.b.meta().get("text", "")):
             self.blocked = True
@@ -131,6 +132,8 @@ class FacebookAdapter:
         return True
 
     def _maybe_snapshot(self, cards: list, query: str, area: Area, force: bool = False) -> None:
+        if not cards and force:
+            cards = getattr(self, "last_cards", [])
         if (cards and not force) or self.debug_dir is None or (self._snapshot_saved and not force):
             return
         self._snapshot_saved = True

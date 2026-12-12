@@ -23,6 +23,9 @@ CARD_JS = """
     const q = (k) => { const el = card.querySelector(`[data-q="${k}"]`); return el ? el.innerText.trim() : ''; };
     out.push({href, text: (card.innerText || a.innerText || '').trim(), imgs,
               title: q('tile-title'), price: q('tile-price'), location: q('tile-location'),
+              description: q('tile-description'),
+              // Gumtree adds "Results from outside your search" below the real ones
+              nearby: !!a.closest('[data-q="nearby-results"]'),
               aria: a.getAttribute('aria-label') || ''});
   }
   return out;

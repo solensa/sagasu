@@ -79,7 +79,7 @@ sources:
   gumtree:
     enabled: true
     distance_miles: 30          # Gumtree's own radius; results are re-filtered to each area's km radius
-    category: all
+    category: home-garden       # Gumtree's "Home & Garden"; "all" makes it guess a narrow sub-category
   facebook:
     enabled: true
     radius_km: 50               # around the city page; re-filtered to each area's radius
