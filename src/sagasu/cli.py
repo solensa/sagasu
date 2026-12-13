@@ -6,7 +6,7 @@ import logging
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -97,6 +97,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     start_errors: dict[str, str] = {}
     adapters = build_adapters(cfg, headless=not args.show_browser, errors=start_errors)
     try:
+        seen_since = datetime.now(timezone.utc).isoformat(timespec="seconds")
         todays, stats = run(cfg, db, adapters, geocoder, lookup, statuses=statuses)
         stats.errors.update(start_errors)
         fb = cfg.sources.get("facebook", {})
@@ -135,7 +136,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     db.kv_put(month_key, month)
     claude = {"today": spent, "month": month}
 
-    payload = report_payload(db, cfg, todays, stats, today)
+    payload = report_payload(db, cfg, todays, stats, today, seen_since=seen_since)
     payload["usage"] = usage_summary(None, claude)
     db.mark_reported([l.id for l in todays], today)
     db.commit()

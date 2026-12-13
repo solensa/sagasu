@@ -221,3 +221,23 @@ def test_report_gives_each_area_a_share():
     out = pick_for_report(ranked, cfg, 30)
     assert len(out) == 30
     assert sum(1 for l in out if l.area == "Cambridge") == 3
+
+
+def test_payload_includes_earlier_finds_seen_again(tmp_path):
+    from types import SimpleNamespace
+    from sagasu.db import DB, now_iso
+    from sagasu.models import Listing
+    from sagasu.pipeline import RunStats, report_payload
+    db = DB(tmp_path / "t.db")
+    old = Listing(source="gumtree", source_id="old", title="oak ladder shelf", url="u", price=20, area="Cambridge")
+    gone = Listing(source="gumtree", source_id="gone", title="oak ladder shelf", url="u", price=20, area="Cambridge")
+    db.upsert(gone)
+    db.mark_reported([gone.id], "2026-12-12")
+    import time; time.sleep(1.1)
+    since = now_iso()
+    db.upsert(old)
+    db.mark_reported([old.id], "2026-12-12")
+    cfg = SimpleNamespace(areas=[SimpleNamespace(name="Cambridge", radius_km=30)],
+                          products=[], )
+    p = report_payload(db, cfg, [], RunStats(), "2026-12-13", seen_since=since)
+    assert [c["id"] for c in p["earlier"]] == [old.id]

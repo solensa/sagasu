@@ -1,5 +1,6 @@
 """The morning run: collect, match, clean up, enrich, report."""
 from __future__ import annotations
+import json
 
 import logging
 from dataclasses import dataclass, field
@@ -254,9 +255,23 @@ def pick_for_report(ranked: list[Listing], cfg: Config, limit: int) -> list[List
     return sorted(picked, key=lambda l: order[l.id])
 
 
-def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, date: str) -> dict[str, Any]:
+def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, date: str,
+                   seen_since: str | None = None, max_earlier: int = 60) -> dict[str, Any]:
     """Everything the phone page needs, as JSON."""
     shortlisted = db.by_status("shortlisted")
+    # Finds from earlier days that this run saw again, so they are still listed
+    earlier: list[Listing] = []
+    if seen_since:
+        today_ids = {l.id for l in todays}
+        areas = {a.name for a in cfg.areas}
+        for row in db.active_since(seen_since):
+            if row["status"] == "shortlisted" or row["id"] in today_ids:
+                continue
+            l = Listing.from_dict(json.loads(row["data"]))
+            if l.area in areas:
+                earlier.append(l)
+        earlier.sort(key=lambda l: (l.distance_km is None, l.distance_km or 0))
+        earlier = pick_for_report(earlier, cfg, max_earlier)
     # Only shortlisted listings are ever marked sold, so these are former shortlist items
     sold = db.by_status("sold")[-10:]
 
@@ -272,6 +287,7 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
         "summary": {"new": stats.new, "price_drops": stats.price_drops, "retail": stats.retail,
                     "shown": len(todays), "searched": stats.searched, "errors": stats.errors},
         "today": [card(l, "new") for l in todays],
+        "earlier": [card(l, "reported") for l in earlier],
         "shortlist": [card(l, "shortlisted") for l in shortlisted] + [card(l, "sold") for l in sold],
         "searches": {
             "products": [{"name": p.name, "prefer": p.prefer, "queries": p.queries} for p in cfg.products],

@@ -29,7 +29,8 @@ def demo_payload() -> dict:
     return {
         "date": date.today().isoformat(),
         "summary": {"new": 3, "price_drops": 1, "retail": 2, "shown": 3, "searched": {}, "errors": {}},
-        "today": today,
+        "today": today[:2],
+        "earlier": [dict(c, status="reported") for c in today[2:]],
         "shortlist": [],
         "searches": {
             "products": [{"name": n, "prefer": p, "queries": [n]} for n, p in [

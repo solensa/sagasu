@@ -104,7 +104,7 @@ nav a[aria-current="page"]{font-weight:700;color:var(--indigo);border-top-color:
   header .brand-row{justify-content:flex-end;margin-bottom:-28px}
   h1{font-size:34px;padding-right:200px}
   main{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;padding:20px 0;align-items:stretch}
-  main > .empty, main > .foot, main > .banner, main > .stack{grid-column:1/-1}
+  main > .empty, main > .foot, main > .section, main > .banner, main > .stack{grid-column:1/-1}
   article{border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
   article .body{flex:1}
   article .actions{margin-top:auto}
@@ -247,18 +247,24 @@ function usageLine() {
 
 function viewToday() {
   const hidden = LOCAL ? localStore.get("dismissed", []) : [];
-  const list = DATA.today.filter((l) => !hidden.includes(l.id) &&
+  const keep = (l) => !hidden.includes(l.id) &&
     (state.product === "All" || l.product === state.product) &&
-    (state.area === "All areas" || l.area === state.area));
+    (state.area === "All areas" || l.area === state.area);
+  const list = DATA.today.filter(keep);
+  const older = DATA.earlier.filter(keep);
   if (!DATA.date) return `<div class="empty">No report yet.<br>Run <b>./sagasu run --now</b> on your Mac, or wait for the 07:30 run.</div>`;
-  if (!DATA.today.length) return `<div class="empty">No new listings matched your searches today.<br>Sagasu will look again tomorrow at 08:00.</div>` + usageLine();
-  if (!list.length) return `<div class="empty">No finds match this filter.<br>Try another product or area.</div>`;
-  return list.map(card).join("") + `<div class="foot">That's everything for today.</div>` + usageLine();
+  let out;
+  if (!DATA.today.length) out = `<div class="empty">No new listings matched your searches today.<br>Sagasu will look again tomorrow at 08:00.</div>`;
+  else if (!list.length) out = `<div class="empty">No new finds match this filter today.</div>`;
+  else out = list.map(card).join("");
+  if (older.length) out += `<div class="section">Still listed from earlier days · ${older.length}</div>` + older.map(card).join("");
+  else if (DATA.today.length && !list.length) out += `<div class="foot">Try another product or area.</div>`;
+  return out + `<div class="foot">That's everything for today.</div>` + usageLine();
 }
 
 function viewShortlist() {
   let list = DATA.shortlist;
-  if (LOCAL) { const ids = localStore.get("shortlist", []); list = DATA.today.filter((l) => ids.includes(l.id)); }
+  if (LOCAL) { const ids = localStore.get("shortlist", []); list = [...DATA.today, ...DATA.earlier].filter((l) => ids.includes(l.id)); }
   if (!list.length) return `<div class="empty">Nothing shortlisted yet.<br>Tap Shortlist on a find to keep an eye on it.</div>`;
   return list.map((l) => {
     const img = safeUrl((l.images || [])[0]);
@@ -311,7 +317,7 @@ function render() {
 }
 
 async function setStatus(id, status) {
-  const l = DATA.today.find((x) => x.id === id) || DATA.shortlist.find((x) => x.id === id);
+  const l = DATA.today.find((x) => x.id === id) || DATA.earlier.find((x) => x.id === id) || DATA.shortlist.find((x) => x.id === id);
   if (LOCAL) {
     const key = status === "dismissed" ? "dismissed" : "shortlist";
     let ids = localStore.get(key, []);
@@ -325,7 +331,7 @@ async function setStatus(id, status) {
     l.status = status === "reported" ? "new" : status;
     if (status === "shortlisted" && !DATA.shortlist.some((x) => x.id === id)) DATA.shortlist.unshift({ ...l, status: "shortlisted" });
     if (status === "reported") DATA.shortlist = DATA.shortlist.filter((x) => x.id !== id);
-    if (status === "dismissed") { DATA.today = DATA.today.filter((x) => x.id !== id); DATA.shortlist = DATA.shortlist.filter((x) => x.id !== id); }
+    if (status === "dismissed") { DATA.today = DATA.today.filter((x) => x.id !== id); DATA.earlier = DATA.earlier.filter((x) => x.id !== id); DATA.shortlist = DATA.shortlist.filter((x) => x.id !== id); }
   }
   toast(status === "dismissed" ? "Dismissed. It won't come back." : status === "shortlisted" ? "Added to your shortlist" : "Removed from your shortlist");
   render();
@@ -376,7 +382,7 @@ window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); }
     try { DATA = await api("/api/report"); }
     catch (err) { $("#main").innerHTML = `<div class="empty">Couldn't load today's report.<br>${esc(err.message)}</div>`; return; }
   }
-  DATA.today = DATA.today || []; DATA.shortlist = DATA.shortlist || [];
+  DATA.today = DATA.today || []; DATA.earlier = DATA.earlier || []; DATA.shortlist = DATA.shortlist || [];
   DATA.searches = DATA.searches || { products: [], areas: [] };
   render();
 })();

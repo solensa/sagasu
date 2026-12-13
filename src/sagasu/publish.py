@@ -67,7 +67,7 @@ class Worker:
         Photos kept in the database (no R2) are smaller and fewer, to stay well inside its 500 MB.
         """
         max_photos, width, quality = (MAX_PHOTOS, PHOTO_WIDTH, 80) if store == "r2" else (4, 800, 72)
-        for card in payload["today"] + payload["shortlist"]:
+        for card in payload["today"] + payload.get("earlier", []) + payload["shortlist"]:
             hosted = []
             for url in card.get("images", [])[:max_photos]:
                 if url.startswith("/img/"):

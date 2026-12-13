@@ -143,6 +143,7 @@ async function reportForPhone(env) {
   const rows = await statuses(env);
   const st = Object.fromEntries(rows.map((r) => [r.id, r.status]));
   rep.today = rep.today.filter((l) => st[l.id] !== "dismissed").map((l) => ({ ...l, status: st[l.id] === "shortlisted" ? "shortlisted" : "new" }));
+  rep.earlier = (rep.earlier || []).filter((l) => st[l.id] !== "dismissed" && st[l.id] !== "shortlisted").map((l) => ({ ...l, status: "reported" }));
   rep.shortlist = rows.filter((r) => r.status === "shortlisted" || r.status === "sold")
     .map((r) => ({ ...JSON.parse(r.data), status: r.status }))
     .sort((a, b) => (a.status === "sold") - (b.status === "sold"));
@@ -179,7 +180,7 @@ async function handle(req, env) {
     const now = new Date().toISOString();
     const stmts = [env.DB.prepare("INSERT OR REPLACE INTO reports(date, payload, created_at) VALUES (?,?,?)")
       .bind(rep.date, JSON.stringify(rep), now)];
-    for (const l of [...rep.today, ...rep.shortlist]) {
+    for (const l of [...rep.today, ...(rep.earlier || []), ...rep.shortlist]) {
       const status = l.status === "sold" ? "sold" : l.status === "shortlisted" ? "shortlisted" : "new";
       // Keep choices made on the phone; the Mac only ever adds listings or marks them sold
       stmts.push(env.DB.prepare(
