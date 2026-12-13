@@ -154,6 +154,19 @@ class Browser:
                 continue
         return False
 
+    def scroll_until_stable(self, selector: str, max_rounds: int = 8) -> None:
+        """Keep scrolling while more cards load, so a search returns more than its first screenful."""
+        last = -1
+        for _ in range(max_rounds):
+            try:
+                n = self.page.locator(selector).count()
+            except Exception:
+                return
+            if n == last:
+                return
+            last = n
+            self.scroll(1)
+
     def scroll(self, times: int = 3) -> None:
         for _ in range(times):
             try:

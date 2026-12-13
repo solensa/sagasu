@@ -57,6 +57,7 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
         log.info("%s: starting %d searches", ad.name, total)
         done = 0
         by_area: dict[str, dict[str, set[str]]] = {}
+        empty_run = 0           # empty searches in a row
         for product in cfg.products:
             for query in product.queries[: ad.max_queries_per_product]:
                 for area in cfg.areas:
@@ -77,8 +78,22 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
                         if ids and len(ids & other_ids) > 0.8 * len(ids):
                             log.warning("%s: results near %s are almost the same as near %s, so the site may be "
                                         "ignoring the location", ad.name, area.name, other_area)
+                            stats.errors.setdefault(f"{ad.name} location", f"results near {area.name} look the same as near "
+                                                    f"{other_area}; check that area's {ad.name} setting in config.yaml")
                     by_area.setdefault(query, {})[area.name] = ids
                     done += 1
+                    empty_run = 0 if results else empty_run + 1
+                    if hasattr(ad, "_b") and empty_run >= 6 and n > 0:
+                        # It worked earlier in the run and then stopped: almost always a robot check
+                        log.warning("%s: 6 empty searches in a row after earlier results; it has probably started "
+                                    "blocking us, so skipping the rest today (see ~/.sagasu/debug)", ad.name)
+                        stats.errors.setdefault(ad.name, "stopped returning results partway through (probably a robot check)")
+                        if hasattr(ad, "_maybe_snapshot"):
+                            try:
+                                ad._maybe_snapshot([], query, area, force=True)
+                            except Exception:
+                                pass
+                        ad.gone = True
                     if hasattr(ad, "_b") and n + len(results) == 0 and done >= 3:
                         # Three empty searches in a row from the start: the site is blocking us or its
                         # page has changed. Skip the rest rather than spend minutes on it.

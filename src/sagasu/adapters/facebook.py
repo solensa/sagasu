@@ -90,6 +90,7 @@ class FacebookAdapter:
         self._snapshot_saved = False
         self.radius = radius_km
         self.blocked = False
+        self.max_scrolls = 8      # each scroll loads roughly another 24 listings, if Facebook allows it
 
     def _dismiss(self) -> None:
         self.b.click_if_present("[aria-label='Decline optional cookies']", "button:has-text('Decline optional cookies')",
@@ -101,7 +102,9 @@ class FacebookAdapter:
             return []
         self.b.goto(search_url(query, area, self.radius), wait_selector="a[href*='/marketplace/item/']")
         self._dismiss()
-        self.b.scroll(3)
+        self.b.scroll(2)
+        self._dismiss()
+        self.b.scroll_until_stable("a[href*='/marketplace/item/']", max_rounds=self.max_scrolls)
         self._dismiss()
         cards = self.b.cards("a[href*='/marketplace/item/']")
         self.last_cards = cards

@@ -7,6 +7,9 @@ report:
   timezone: Europe/London
   notify_at: "08:00"        # the alert waits until this time if the run finishes early
 
+# facebook: the Marketplace location from facebook.com/marketplace/<this>/ . If the run log says an area's
+# results "look the same" as another's, Facebook doesn't know that name: open Marketplace in your browser,
+# set the location to that town, and copy the word or number after /marketplace/ in the address bar.
 areas:
   - name: Lymington
     lat: 50.7583

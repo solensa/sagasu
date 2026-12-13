@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import json
 import re
+
+# Pages Gumtree shows instead of results when it thinks a robot is searching
+BLOCK = re.compile(r"(access denied|unusual (traffic|activity)|are you a (robot|human)|verify (that )?you are (a )?human|"
+                   r"just a moment|captcha|request (was )?blocked|pardon our interruption)", re.I)
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urljoin, urlparse
@@ -107,10 +111,18 @@ class GumtreeAdapter:
     def search(self, product: Product, query: str, area: Area) -> list[Listing]:
         self.b.goto(search_url(query, area, self.distance, self.category), wait_selector="a[href*='/p/']")
         self._consent()
-        self.b.scroll(2)
+        self.b.scroll_until_stable("a[href*='/p/']", max_rounds=4)
         cards = self.b.cards("a[href*='/p/']")
         self.last_cards = cards
         self._maybe_snapshot(cards, query, area)
+        if not cards:
+            try:
+                text = self.b.meta().get("text", "")[:3000]
+            except Exception:
+                text = ""
+            if BLOCK.search(text):
+                from .browser import BrowserGone
+                raise BrowserGone("Gumtree is showing a robot check instead of results")
         return parse_cards(cards)
 
     def details(self, listing: Listing) -> Listing:

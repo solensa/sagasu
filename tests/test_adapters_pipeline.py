@@ -241,3 +241,22 @@ def test_payload_includes_earlier_finds_seen_again(tmp_path):
                           products=[], )
     p = report_payload(db, cfg, [], RunStats(), "2026-12-13", seen_since=since)
     assert [c["id"] for c in p["earlier"]] == [old.id]
+
+
+def test_browser_site_skipped_when_it_stops_returning_results():
+    from sagasu.pipeline import RunStats, collect
+    cfg = config_mod.load(ROOT / "config.yaml")
+
+    class Blocking(FakeAdapter):
+        _b = object()
+        calls = 0
+
+        def search(self, product, query, area):
+            self.calls += 1
+            return [Listing(source="gumtree", source_id="x", url="u", title="oak ladder shelf", price=10)] if self.calls == 1 else []
+
+    ad = Blocking("gumtree", [])
+    stats = RunStats()
+    collect(cfg, [ad], stats)
+    assert ad.calls == 7 and getattr(ad, "gone", False)
+    assert "robot" in stats.errors["gumtree"]
