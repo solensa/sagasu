@@ -1,6 +1,7 @@
 // Sagasu report backend: serves the phone page, stores Shortlist / Dismiss /
 // Searches changes, and receives each morning's report from the Mac.
 import APP from "../../src/sagasu/app.html";
+import { TOUCH, ICON512, FAVICON } from "./icons.js";
 
 const COOKIE = "sagasu";
 const YEAR = 60 * 60 * 24 * 365;
@@ -33,7 +34,7 @@ async function isPhone(req, env) {
 }
 
 const LOGIN = (msg = "") => `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>Sagasu</title><style>
+<meta name="robots" content="noindex"><link rel="icon" type="image/png" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><title>Sagasu</title><style>
 body{margin:0;font-family:Inter,system-ui,sans-serif;background:#F2F1ED;color:#1C1B1A;display:flex;min-height:100vh;align-items:center;justify-content:center}
 form{background:#fff;padding:28px 20px;width:min(360px,92vw);display:flex;flex-direction:column;gap:12px;border-radius:8px}
 .seal{width:40px;height:40px;background:#B3261E;color:#fff;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}
@@ -156,6 +157,21 @@ async function reportForPhone(env) {
 async function handle(req, env) {
   const url = new URL(req.url);
   const p = url.pathname;
+
+  // Icons are public so the browser and the Home Screen can fetch them before signing in
+  const icons = { "/apple-touch-icon.png": TOUCH, "/apple-touch-icon-precomposed.png": TOUCH,
+    "/icon-512.png": ICON512, "/favicon.png": FAVICON, "/favicon.ico": FAVICON };
+  if (icons[p]) {
+    const bytes = Uint8Array.from(atob(icons[p]), (c) => c.charCodeAt(0));
+    return new Response(bytes, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=604800" } });
+  }
+  if (p === "/manifest.webmanifest") {
+    return new Response(JSON.stringify({ name: "Sagasu", short_name: "Sagasu", start_url: "/", display: "standalone",
+      background_color: "#F2F1ED", theme_color: "#F2F1ED",
+      icons: [{ src: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+              { src: "/icon-512.png", sizes: "512x512", type: "image/png" }] }),
+      { headers: { "Content-Type": "application/manifest+json", "Cache-Control": "public, max-age=86400" } });
+  }
 
   if (p === "/login") {
     if (req.method === "POST") {
