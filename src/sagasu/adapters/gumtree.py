@@ -90,11 +90,11 @@ GONE = re.compile(r"(no longer available|this ad has (been )?(removed|expired)|a
 
 class GumtreeAdapter:
     name = "gumtree"
-    max_queries_per_product = 2
+    max_queries_per_product = 1   # fewer page loads: Gumtree's bot protection kicks in after a burst of searches
 
     def __init__(self, profile_dir: Path, distance_miles: int = 30, category: str = "home-garden", headless: bool = True):
         # The browser opens on first use, so only the site being searched has a window open
-        self._browser_args = dict(profile_dir=profile_dir, headless=headless)
+        self._browser_args = dict(profile_dir=profile_dir, headless=headless, min_delay=10, max_delay=20)
         self._b = None
         self.debug_dir: Path | None = None   # set by the CLI; the first empty search saves a snapshot there
         self._snapshot_saved = False
@@ -108,8 +108,38 @@ class GumtreeAdapter:
                                     "button:has-text('Reject All')", "#onetrust-accept-btn-handler")
             self._consented = True
 
+    def _challenged(self) -> bool:
+        """Gumtree's bot protection serves an empty page whose script checks the browser, then reloads."""
+        try:
+            return bool(self.b.page.evaluate(
+                "() => !!window.rbzns || (!!document.querySelector('script[src*=\"ac_v2\"]') && document.body.innerText.trim().length < 50)"))
+        except Exception:
+            return False
+
+    def _get(self, url: str) -> None:
+        self.b.goto(url, wait_selector="a[href*='/p/']")
+        for wait_s in (25, 45):
+            if not self._challenged():
+                self.challenges = 0
+                return
+            # Give the check time to finish and reload the page; if it doesn't, rest and try once more
+            try:
+                self.b.page.wait_for_selector("a[href*='/p/']", timeout=wait_s * 1000)
+                self.challenges = 0
+                return
+            except Exception:
+                pass
+            if wait_s == 25:
+                import time
+                time.sleep(30)
+                self.b.goto(url, wait_selector="a[href*='/p/']")
+        self.challenges = getattr(self, "challenges", 0) + 1
+        if self.challenges >= 2:
+            from .browser import BrowserGone
+            raise BrowserGone("Gumtree's bot check didn't clear")
+
     def search(self, product: Product, query: str, area: Area) -> list[Listing]:
-        self.b.goto(search_url(query, area, self.distance, self.category), wait_selector="a[href*='/p/']")
+        self._get(search_url(query, area, self.distance, self.category))
         self._consent()
         self.b.scroll_until_stable("a[href*='/p/']", max_rounds=4)
         cards = self.b.cards("a[href*='/p/']")

@@ -69,7 +69,7 @@ def product_from_dict(d: dict[str, Any]) -> Product:
 def area_from_dict(d: dict[str, Any]) -> Area:
     name = d["name"].strip()
     return Area(name=name, lat=d.get("lat"), lon=d.get("lon"), radius_km=float(d.get("radius_km") or 30),
-                postcode=d.get("postcode", ""), facebook=d.get("facebook") or name.lower().replace(" ", ""),
+                postcode=d.get("postcode", ""), facebook=str(d.get("facebook") or name.lower().replace(" ", "")),
                 gumtree=d.get("gumtree") or name)
 
 

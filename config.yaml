@@ -30,7 +30,7 @@ areas:
     lon: 0.1218
     postcode: CB2 1TN
     radius_km: 30
-    facebook: cambridge
+    facebook: "107847249250173"   # Cambridge, from the Marketplace address bar
     gumtree: Cambridge
 
 # Each product is searched with every query, in every area, on every marketplace.
