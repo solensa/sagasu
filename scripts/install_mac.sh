@@ -32,16 +32,18 @@ fi
 echo "Using $PY ($("$PY" --version))"
 
 # Rebuild the environment if an earlier attempt made it with an older Python
-if [ -x .venv/bin/python ] && ! .venv/bin/python -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
-  echo "Removing an old .venv made with $(.venv/bin/python --version)"
+# Start fresh if the .venv is old, broken, or was made in another folder (venvs can't be moved)
+if [ -d .venv ] && { ! .venv/bin/python -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null \
+     || ! grep -q "$REPO/.venv" .venv/bin/pip 2>/dev/null; }; then
+  echo "Removing the old .venv"
   rm -rf .venv
 fi
 "$PY" -m venv .venv
-.venv/bin/pip install -q --upgrade pip
+.venv/bin/python -m pip install -q --upgrade pip
 # A normal (non-editable) install, for the libraries. ./sagasu runs the code from src/,
 # so updates from `git pull` need no reinstall. (Editable installs can break on macOS,
 # which hides the .pth file they rely on.)
-.venv/bin/pip install -q .
+.venv/bin/python -m pip install -q .
 # Sagasu uses your installed Google Chrome if there is one; this is the fallback browser.
 .venv/bin/playwright install chromium
 
