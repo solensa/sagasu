@@ -171,7 +171,9 @@ article .swipe-stamp{top:40%}
 .m-card{position:absolute;inset:12px 12px 0;background:#fff;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 6px 24px rgba(28,27,26,.12);touch-action:none;user-select:none;-webkit-user-select:none}
 .m-card.under{transform:scale(.95) translateY(10px);box-shadow:none;opacity:.7}
 .m-photo{position:relative;flex:1;min-height:0;background:#DCD6CB}
-.m-photo img{width:100%;height:100%;object-fit:cover;display:block;-webkit-user-drag:none}
+.m-photo{overflow:hidden}
+.m-photo img{position:relative;width:100%;height:100%;object-fit:contain;display:block;-webkit-user-drag:none}
+.m-photo img.bg{position:absolute;inset:-20px;width:calc(100% + 40px);height:calc(100% + 40px);object-fit:cover;filter:blur(18px) brightness(.92);opacity:.85}
 .m-photo .noimg{height:100%}
 .m-bars{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:4px}
 .m-bars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.5)}
@@ -194,6 +196,7 @@ article .swipe-stamp{top:40%}
 .m-done h2{font-family:var(--display);font-size:24px}
 .m-keys{font-size:12px;color:var(--muted);text-align:center;padding-bottom:10px;display:none}
 @media (hover: hover) and (pointer: fine){ .m-keys{display:block} }
+@media (min-width: 900px){ .m-deck{max-width:min(820px, 92vw)} .m-card, .m-done{inset:16px 16px 0} }
 @media (prefers-reduced-motion: reduce){ article, .m-card{transition:none !important} }
 </style>
 </head>
@@ -588,7 +591,8 @@ const match = {
   cardHtml(l, under) {
     const imgs = (l.images || []).map(safeUrl).filter(Boolean);
     const n = under ? 0 : Math.min(this.photo, Math.max(0, imgs.length - 1));
-    const photo = imgs.length ? `<img src="${esc(imgs[n])}" alt="${esc(l.title)}" draggable="false">` : `<div class="noimg">No photo</div>`;
+    // The whole photo, never cropped, over a blurred copy that fills the spare space
+    const photo = imgs.length ? `<img class="bg" src="${esc(imgs[n])}" alt="" aria-hidden="true" draggable="false"><img src="${esc(imgs[n])}" alt="${esc(l.title)}" draggable="false">` : `<div class="noimg">No photo</div>`;
     const bars = imgs.length > 1 ? `<div class="m-bars">${imgs.map((_, i) => `<i class="${i === n ? "on" : ""}"></i>`).join("")}</div>` : "";
     const taps = !under && imgs.length > 1 ? `<button class="m-tap prev" data-photo="-1" aria-label="Previous photo"></button><button class="m-tap next" data-photo="1" aria-label="Next photo"></button>` : "";
     const tags = [];
