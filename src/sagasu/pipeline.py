@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from . import dedupe, extract, matcher
+from . import taste as taste_mod
 from .config import Config
 from .db import DB
 from .geo import Geocoder, haversine_km
@@ -124,6 +125,8 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
     for lid, st in (statuses or {}).items():
         if db.get(lid) and st in ("shortlisted", "dismissed", "reported"):
             db.set_status(lid, st)
+    taste_mod.record(db, statuses or {})
+    taste = taste_mod.from_db(db)
 
     # 1. Collect
     progress("Collecting listings")
@@ -246,6 +249,9 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
         if l.distance_km is not None:
             s -= l.distance_km / 15
         s += min(len(l.images), 4) * 0.5
+        j = taste.judge(l)          # words you've tended to like or dismiss
+        if j:
+            s += j["nudge"]
         return s
 
     survivors.sort(key=rank, reverse=True)
@@ -274,6 +280,7 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
                    seen_since: str | None = None, max_earlier: int = 60) -> dict[str, Any]:
     """Everything the phone page needs, as JSON."""
     shortlisted = db.by_status("shortlisted")
+    taste = taste_mod.from_db(db)
     # Finds from earlier days that this run saw again, so they are still listed
     earlier: list[Listing] = []
     if seen_since:
@@ -285,7 +292,9 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
             l = Listing.from_dict(json.loads(row["data"]))
             if l.area in areas:
                 earlier.append(l)
-        earlier.sort(key=lambda l: (l.distance_km is None, l.distance_km or 0))
+        # Nearest first, nudged by the words you've tended to like or dismiss
+        earlier.sort(key=lambda l: (l.distance_km is None,
+                                    (l.distance_km or 0) / 15 - ((taste.judge(l) or {}).get("nudge") or 0)))
         earlier = pick_for_report(earlier, cfg, max_earlier)
     # Only shortlisted listings are ever marked sold, so these are former shortlist items
     sold = db.by_status("sold")[-10:]
@@ -294,6 +303,7 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
         d = l.to_dict()
         d["status"] = status
         d.pop("description", None)
+        d["taste"] = taste.judge(l)
         return d
 
     return {
@@ -304,6 +314,7 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
         "today": [card(l, "new") for l in todays],
         "earlier": [card(l, "reported") for l in earlier],
         "shortlist": [card(l, "shortlisted") for l in shortlisted] + [card(l, "sold") for l in sold],
+        "taste": taste.summary(),
         "searches": {
             "products": [{"name": p.name, "prefer": p.prefer, "queries": p.queries} for p in cfg.products],
             "areas": [{"name": a.name, "radius_km": a.radius_km} for a in cfg.areas],
