@@ -6,7 +6,7 @@ Sagasu searches Facebook Marketplace, Gumtree and eBay every morning for the sec
 - **Matching:** on keywords. Each product has "must" words, "nice to have" words that move a listing up the report, and "exclude" words that drop it.
 - **Cleaning up:** duplicates across sites, listings you dismissed and anything already shown are removed. Price drops are flagged.
 - **Details:** dimensions, condition issues and brand are read from each description. When a brand is named, the asking price is compared with the current retail price.
-- **Phone report:** Today, Shortlist and Searches tabs. Shortlist and Dismiss sync back to the Mac. Searches you add or remove on the phone are picked up the next morning.
+- **Phone report:** Today, Shortlist and Searches tabs. Shortlist and Dismiss sync back to the Mac. Swipe a find left to dismiss it or right to shortlist it (↺ Undo brings it back); shortlisted finds stay on the Today page every day. **Match mode** shows one find at a time, full screen (on a computer: ← → keys, Backspace to undo). Searches you add or remove on the phone are picked up the next morning.
 
 ## How it runs
 

@@ -92,6 +92,9 @@ nav a{flex:1;height:60px;display:flex;align-items:center;justify-content:center;
 nav a[aria-current="page"]{font-weight:700;color:var(--indigo);border-top-color:var(--indigo)}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
+.toast{z-index:30}
+body.matching{overflow:hidden}
+body.matching .toast{top:68px;bottom:auto}
 .banner{margin:0 16px;padding:10px 12px;border-radius:6px;font-size:13px}
 
 /* ---- wide screens: centred page, top navigation, listings in a grid ---- */
@@ -131,6 +134,57 @@ nav a[aria-current="page"]{font-weight:700;color:var(--indigo);border-top-color:
 .navbrand .seal{width:28px;height:28px;font-size:17px}
 .navbrand .word{font-size:17px}
 .half{display:flex;flex-direction:column}
+
+/* ---- swiping: left to dismiss, right to shortlist ---- */
+article{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+article.dragging{z-index:3;box-shadow:0 10px 30px rgba(28,27,26,.18)}
+.swipe-stamp{position:absolute;top:20px;z-index:2;padding:6px 12px;border:3px solid;border-radius:6px;background:rgba(255,255,255,.92);font-family:var(--display);font-size:20px;font-weight:700;letter-spacing:.06em;opacity:0;pointer-events:none}
+article .swipe-stamp{top:40%}
+.swipe-stamp.l{right:16px;color:var(--seal);border-color:var(--seal);transform:rotate(12deg)}
+.swipe-stamp.r{left:16px;color:var(--matcha);border-color:var(--matcha);background:var(--matcha-bg);transform:rotate(-12deg)}
+.star{position:absolute;right:12px;top:12px;background:var(--indigo);color:#fff;font-size:12px;font-weight:600;padding:5px 10px;border-radius:4px}
+.hint-row{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.hint-row .note{flex:1}
+.match-btn{flex:none;height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--indigo);background:#fff;color:var(--indigo);font-size:14px;font-weight:600}
+.undo{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:6;height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--indigo);background:#fff;color:var(--indigo);font-size:14px;font-weight:600;box-shadow:0 4px 14px rgba(28,27,26,.15)}
+.undo[hidden]{display:none}
+@media (min-width: 900px){ .undo{bottom:24px;right:24px} }
+
+/* ---- match mode: one listing at a time ---- */
+.match{position:fixed;inset:0;z-index:20;background:var(--paper);display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+.match[hidden]{display:none}
+.m-top{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 16px;background:#fff;border-bottom:1px solid var(--line)}
+.m-top .t{font-family:var(--display);font-size:18px;font-weight:700}
+.m-top .c{font-size:13px;color:var(--muted);font-weight:600}
+.m-close{width:44px;height:44px;border:0;background:none;font-size:26px;line-height:1;color:var(--ink)}
+.m-deck{flex:1;min-height:0;position:relative;width:100%;max-width:480px;margin:0 auto;padding:12px 12px 0}
+.m-card{position:absolute;inset:12px 12px 0;background:#fff;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 6px 24px rgba(28,27,26,.12);touch-action:none;user-select:none;-webkit-user-select:none}
+.m-card.under{transform:scale(.95) translateY(10px);box-shadow:none;opacity:.7}
+.m-photo{position:relative;flex:1;min-height:0;background:#DCD6CB}
+.m-photo img{width:100%;height:100%;object-fit:cover;display:block;-webkit-user-drag:none}
+.m-photo .noimg{height:100%}
+.m-bars{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:4px}
+.m-bars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.5)}
+.m-bars i.on{background:#fff}
+.m-photo .badge{top:20px}
+.m-tap{position:absolute;top:0;bottom:0;width:35%;border:0;background:none;padding:0}
+.m-tap.prev{left:0}.m-tap.next{right:0}
+.m-info{flex:none;padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px}
+.m-info h2{font-size:17px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.m-info .price{font-size:26px}
+.m-info .facts{font-size:13px;gap:4px}
+.m-info .open{height:auto;justify-content:flex-start;font-size:14px}
+.m-btns{flex:none;display:flex;justify-content:center;align-items:center;gap:20px;padding:14px 0 16px}
+.m-btn{width:64px;height:64px;border-radius:50%;border:1px solid var(--chip-line);background:#fff;font-size:28px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(28,27,26,.1)}
+.m-btn.no{color:var(--seal);border-color:var(--seal)}
+.m-btn.yes{background:var(--indigo);border-color:var(--indigo);color:#fff}
+.m-btn.back{width:48px;height:48px;font-size:22px;color:var(--indigo);border-color:var(--indigo)}
+.m-btn:disabled{opacity:.35;cursor:default}
+.m-done{position:absolute;inset:12px 12px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;font-size:15px;line-height:1.5}
+.m-done h2{font-family:var(--display);font-size:24px}
+.m-keys{font-size:12px;color:var(--muted);text-align:center;padding-bottom:10px;display:none}
+@media (hover: hover) and (pointer: fine){ .m-keys{display:block} }
+@media (prefers-reduced-motion: reduce){ article, .m-card{transition:none !important} }
 </style>
 </head>
 <body>
@@ -139,6 +193,8 @@ nav a[aria-current="page"]{font-weight:700;color:var(--indigo);border-top-color:
   <main id="main" aria-live="polite"></main>
 </div>
 <nav aria-label="Sections"><div class="in" id="tabs"></div></nav>
+<button class="undo" id="undo" hidden aria-label="Undo the last swipe">↺ Undo</button>
+<div class="match" id="match" hidden role="dialog" aria-modal="true" aria-label="Match mode"></div>
 <div class="toast" id="toast" role="status"></div>
 <script>
 "use strict";
@@ -187,7 +243,8 @@ function header(view) {
       `<h1>${n ? `${n} new find${n > 1 ? "s" : ""} this morning` : "Nothing new this morning"}</h1>` +
       (bits.length ? `<div class="sub">${esc(bits.join(" · "))}</div>` : "") +
       `<div style="display:flex;flex-direction:column;gap:6px"><div class="label">Looking for</div><div class="chips">${chips(products, state.product, "product")}</div></div>` +
-      `<div style="display:flex;flex-direction:column;gap:6px"><div class="label">Near</div><div class="chips">${chips(areas, state.area, "area")}</div></div>`;
+      `<div style="display:flex;flex-direction:column;gap:6px"><div class="label">Near</div><div class="chips">${chips(areas, state.area, "area")}</div></div>` +
+      `<div class="hint-row"><span class="note">Swipe a find left to dismiss it, right to shortlist it.</span><button class="match-btn" data-match>Match mode</button></div>`;
   }
   return brand + `<h1>${view === "shortlist" ? "Shortlist" : "Searches"}</h1>` +
     `<div class="sub">${view === "shortlist" ? "Saved listings, checked each morning" : "What Sagasu looks for each morning"}</div>`;
@@ -217,11 +274,13 @@ function card(l) {
     ? `<span class="warn">${esc(l.condition_issues.join(", ").replace(/^./, (c) => c.toUpperCase()))}</span>`
     : `<span>${esc(l.condition_label || "No issues mentioned")}</span>`;
   const rl = retailLine(l);
-  const shortlisted = l.status === "shortlisted";
-  return `<article data-id="${esc(l.id)}">
+  const shortlisted = statusOf(l) === "shortlisted";
+  return `<article data-id="${esc(l.id)}" data-swipe>
+    <span class="swipe-stamp l" aria-hidden="true">DISMISS</span><span class="swipe-stamp r" aria-hidden="true">★ SHORTLIST</span>
     <div class="photos"><div class="strip" data-strip>${strip}</div>
       <span class="badge">${esc(SRC[l.source] || l.source)}</span>
-      ${imgs.length > 1 ? `<span class="count" data-count>1 / ${imgs.length}</span>` : ""}</div>
+      ${imgs.length > 1 ? `<span class="count" data-count>1 / ${imgs.length}</span>` : ""}
+      ${shortlisted ? `<span class="star">★ Shortlisted</span>` : ""}</div>
     <div class="body">
       <h2>${esc(l.title)}</h2>
       <div class="price-row"><span class="price">${gbp(l.price)}</span>${tags.join("")}</div>
@@ -233,7 +292,7 @@ function card(l) {
       </div>
       <div class="actions">
         <button class="btn secondary" data-act="dismissed">Dismiss</button>
-        <button class="btn" data-act="${shortlisted ? "reported" : "shortlisted"}" aria-pressed="${shortlisted}">${shortlisted ? "Shortlisted ✓" : "Shortlist"}</button>
+        <button class="btn" data-act="${shortlisted ? "reported" : "shortlisted"}" aria-pressed="${shortlisted}">${shortlisted ? "★ Shortlisted" : "Shortlist"}</button>
       </div>
       ${safeUrl(l.url) ? `<a class="open" href="${esc(l.url)}" target="_blank" rel="noopener">Open listing on ${esc(SRC[l.source] || l.source)}</a>` : ""}
     </div></article>`;
@@ -250,25 +309,27 @@ function usageLine() {
 }
 
 function viewToday() {
-  const hidden = LOCAL ? localStore.get("dismissed", []) : [];
-  const keep = (l) => !hidden.includes(l.id) &&
-    (state.product === "All" || l.product === state.product) &&
+  const keep = (l) => (state.product === "All" || l.product === state.product) &&
     (state.area === "All areas" || l.area === state.area);
-  const list = DATA.today.filter(keep);
-  const older = DATA.earlier.filter(keep);
+  const showing = (l) => statusOf(l) !== "dismissed" && keep(l);
   if (!DATA.date) return `<div class="empty">No report yet.<br>Run <b>./sagasu run --now</b> on your Mac, or wait for the 07:30 run.</div>`;
+  const list = DATA.today.filter(showing);
+  const shown = new Set([...DATA.today, ...DATA.earlier].map((l) => l.id));
+  // Shortlisted listings stay on this page every day until they sell or you remove them
+  const kept = shortlistItems().filter((l) => l.status !== "sold" && !shown.has(l.id) && keep(l));
+  const older = DATA.earlier.filter(showing);
   let out;
   if (!DATA.today.length) out = `<div class="empty">No new listings matched your searches today.<br>Sagasu will look again tomorrow at 08:00.</div>`;
-  else if (!list.length) out = `<div class="empty">No new finds match this filter today.</div>`;
+  else if (!list.length) out = `<div class="empty">${DATA.today.some(keep) ? "You've been through all of today's new finds." : "No new finds match this filter today."}</div>`;
   else out = list.map(card).join("");
+  if (kept.length) out += `<div class="section">★ Shortlisted · ${kept.length}</div>` + kept.map(card).join("");
   if (older.length) out += `<div class="section">Still listed from earlier days · ${older.length}</div>` + older.map(card).join("");
-  else if (DATA.today.length && !list.length) out += `<div class="foot">Try another product or area.</div>`;
+  else if (DATA.today.length && !list.length && !kept.length) out += `<div class="foot">Try another product or area.</div>`;
   return out + `<div class="foot">That's everything for today.</div>` + usageLine();
 }
 
 function viewShortlist() {
-  let list = DATA.shortlist;
-  if (LOCAL) { const ids = localStore.get("shortlist", []); list = [...DATA.today, ...DATA.earlier].filter((l) => ids.includes(l.id)); }
+  const list = shortlistItems();
   if (!list.length) return `<div class="empty">Nothing shortlisted yet.<br>Tap Shortlist on a find to keep an eye on it.</div>`;
   return list.map((l) => {
     const img = safeUrl((l.images || [])[0]);
@@ -309,8 +370,8 @@ function render() {
   const view = (location.hash.slice(1) || "today");
   $("#hdr").innerHTML = header(view);
   $("#main").innerHTML = view === "shortlist" ? viewShortlist() : view === "searches" ? viewSearches() : viewToday();
-  const sl = LOCAL ? localStore.get("shortlist", []).length : DATA.shortlist.filter((l) => l.status !== "sold").length;
-  const tabs = [["today", `Today ${DATA.today.length}`], ["shortlist", `Shortlist ${sl}`], ["searches", "Searches"]];
+  const sl = shortlistItems().filter((l) => l.status !== "sold").length;
+  const tabs = [["today", `Today ${DATA.today.filter((l) => statusOf(l) !== "dismissed").length}`], ["shortlist", `Shortlist ${sl}`], ["searches", "Searches"]];
   $("#tabs").innerHTML = `<a class="navbrand" href="#today" aria-label="Sagasu home"><span class="seal" aria-hidden="true">探</span><span class="word">sagasu</span></a>` + tabs.map(([k, t]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ""}>${esc(t)}</a>`).join("");
   document.querySelectorAll("[data-strip]").forEach((strip) => {
     const count = strip.parentElement.querySelector("[data-count]");
@@ -320,26 +381,252 @@ function render() {
   });
 }
 
-async function setStatus(id, status) {
-  const l = DATA.today.find((x) => x.id === id) || DATA.earlier.find((x) => x.id === id) || DATA.shortlist.find((x) => x.id === id);
-  if (LOCAL) {
-    const key = status === "dismissed" ? "dismissed" : "shortlist";
-    let ids = localStore.get(key, []);
-    ids = status === "reported" ? ids.filter((x) => x !== id) : [...new Set([...ids, id])];
-    if (status === "reported") localStore.set("shortlist", localStore.get("shortlist", []).filter((x) => x !== id));
-    else localStore.set(key, ids);
-  } else {
-    await api(`/api/listing/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ status }) });
-  }
-  if (l) {
-    l.status = status === "reported" ? "new" : status;
-    if (status === "shortlisted" && !DATA.shortlist.some((x) => x.id === id)) DATA.shortlist.unshift({ ...l, status: "shortlisted" });
-    if (status === "reported") DATA.shortlist = DATA.shortlist.filter((x) => x.id !== id);
-    if (status === "dismissed") { DATA.today = DATA.today.filter((x) => x.id !== id); DATA.earlier = DATA.earlier.filter((x) => x.id !== id); DATA.shortlist = DATA.shortlist.filter((x) => x.id !== id); }
-  }
-  toast(status === "dismissed" ? "Dismissed. It won't come back." : status === "shortlisted" ? "Added to your shortlist" : "Removed from your shortlist");
-  render();
+// ---- choices made on this page: shortlist, dismiss, and undo ----
+const choice = {};        // listing id -> status chosen here (overrides what the report says)
+const undoStack = [];     // [{ id, prev }] newest last
+const statusOf = (l) => choice[l.id] || l.status;
+
+function allListings() {
+  const m = new Map();
+  for (const l of [...DATA.shortlist, ...DATA.earlier, ...DATA.today]) m.set(l.id, { ...m.get(l.id), ...l });
+  return [...m.values()];
 }
+function shortlistItems() {
+  return allListings().filter((l) => statusOf(l) === "shortlisted" || (l.status === "sold" && !choice[l.id]))
+    .sort((a, b) => (a.status === "sold") - (b.status === "sold"));
+}
+
+async function saveStatus(id, status) {
+  if (!LOCAL) return api(`/api/listing/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ status }) });
+  const drop = (k) => localStore.set(k, localStore.get(k, []).filter((x) => x !== id));
+  const add = (k) => localStore.set(k, [...new Set([...localStore.get(k, []), id])]);
+  drop("dismissed"); drop("shortlist");
+  if (status === "dismissed") add("dismissed");
+  if (status === "shortlisted") add("shortlist");
+}
+
+// status: "dismissed" | "shortlisted" | "reported" (reported = undecided again)
+async function decide(id, status, { quiet = false } = {}) {
+  const l = allListings().find((x) => x.id === id);
+  const prev = l ? statusOf(l) : "new";
+  choice[id] = status;
+  undoStack.push({ id, prev });
+  if (undoStack.length > 50) undoStack.shift();
+  refresh();
+  if (!quiet && $("#match").hidden) toast(status === "dismissed" ? "Dismissed" : status === "shortlisted" ? "★ Added to your shortlist" : "Removed from your shortlist");
+  try { await saveStatus(id, status); }
+  catch {
+    choice[id] = prev;
+    const i = undoStack.findLastIndex((u) => u.id === id);
+    if (i >= 0) undoStack.splice(i, 1);
+    refresh();
+    toast("Couldn't save that. Check your connection.");
+  }
+}
+
+async function undo() {
+  const u = undoStack.pop();
+  if (!u) return;
+  const was = choice[u.id];
+  choice[u.id] = u.prev;
+  match.rewound(u.id);
+  refresh();
+  if ($("#match").hidden) toast("Brought back");
+  try { await saveStatus(u.id, u.prev === "shortlisted" || u.prev === "sold" ? "shortlisted" : "reported"); }
+  catch { choice[u.id] = was; undoStack.push(u); refresh(); toast("Couldn't undo that. Check your connection."); }
+}
+
+function refresh() {
+  $("#undo").hidden = !undoStack.length || !$("#match").hidden;
+  if ($("#match").hidden) render(); else match.draw();
+}
+
+// ---- swipe gesture, shared by the cards on the page and match mode ----
+// Drag sideways past about a third of the card (or flick) to decide; a short drag springs back.
+let drag = null;
+let suppressClick = false;
+
+function swipeTarget(e) {
+  if (e.button > 0) return null;
+  const el = e.target.closest("[data-swipe]");
+  if (!el || el.dataset.gone || e.target.closest("button:not(.m-tap), a, input")) return null;
+  // On a phone, sideways drags on a photo strip with several photos flick through the photos instead
+  if (e.pointerType !== "mouse" && el.tagName === "ARTICLE") {
+    const strip = e.target.closest("[data-strip]");
+    if (strip && strip.children.length > 1) return null;
+  }
+  return el;
+}
+
+function setDrag(el, dx) {
+  const w = el.offsetWidth || 1;
+  el.style.transform = `translateX(${dx}px) rotate(${dx / w * 10}deg)`;
+  const k = Math.min(1, Math.abs(dx) / (w * 0.33));
+  el.querySelector(".swipe-stamp.l").style.opacity = dx < 0 ? k : 0;
+  el.querySelector(".swipe-stamp.r").style.opacity = dx > 0 ? k : 0;
+}
+
+function flyOut(el, dir, done) {
+  el.style.transition = "transform .22s ease-in, opacity .22s ease-in";
+  el.style.transform = `translateX(${dir * window.innerWidth * 1.2}px) rotate(${dir * 20}deg)`;
+  el.style.opacity = "0";
+  setTimeout(done, 200);
+}
+
+function springBack(el) {
+  el.style.transition = "transform .2s ease-out";
+  el.style.transform = "";
+  el.querySelectorAll(".swipe-stamp").forEach((s) => (s.style.opacity = 0));
+  setTimeout(() => { el.style.transition = ""; el.classList.remove("dragging"); }, 200);
+}
+
+function commitSwipe(el, dir) {
+  if (el.dataset.gone) return;
+  el.dataset.gone = "1";
+  const id = el.dataset.id;
+  const status = dir < 0 ? "dismissed" : "shortlisted";
+  if (el.classList.contains("m-card")) { flyOut(el, dir, () => { match.pos++; decide(id, status); }); return; }
+  if (dir < 0) flyOut(el, dir, () => decide(id, status));
+  else { springBack(el); setTimeout(() => decide(id, status), 180); }
+}
+
+document.addEventListener("pointerdown", (e) => {
+  const el = swipeTarget(e);
+  if (!el) return;
+  drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, on: false };
+});
+document.addEventListener("pointermove", (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.on) {
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+    if (Math.abs(dy) > Math.abs(dx)) { drag = null; return; }   // scrolling the page
+    drag.on = true;
+    drag.el.classList.add("dragging");
+    drag.el.style.transition = "";
+    try { drag.el.setPointerCapture(e.pointerId); } catch {}
+  }
+  e.preventDefault();
+  drag.dx = dx;
+  setDrag(drag.el, dx);
+}, { passive: false });
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  if (!d.on) return;
+  suppressClick = true; setTimeout(() => (suppressClick = false), 50);
+  const v = d.dx / Math.max(1, performance.now() - d.t);   // px per ms
+  const far = Math.abs(d.dx) > d.el.offsetWidth * 0.33 || (Math.abs(d.dx) > 60 && Math.abs(v) > 0.6);
+  if (e.type === "pointerup" && far) commitSwipe(d.el, Math.sign(d.dx));
+  else springBack(d.el);
+}
+document.addEventListener("pointerup", endDrag);
+document.addEventListener("pointercancel", endDrag);
+document.addEventListener("click", (e) => { if (suppressClick) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+document.addEventListener("dragstart", (e) => { if (e.target.closest("[data-swipe]")) e.preventDefault(); });
+
+// ---- match mode: one listing at a time, full screen ----
+const match = {
+  deck: [], pos: 0, photo: 0,
+  open() {
+    const keep = (l) => (state.product === "All" || l.product === state.product) &&
+      (state.area === "All areas" || l.area === state.area);
+    const undecided = (l) => !["dismissed", "shortlisted", "sold"].includes(statusOf(l));
+    this.deck = [...DATA.today, ...DATA.earlier].filter((l) => keep(l) && undecided(l)).map((l) => l.id);
+    this.pos = 0; this.photo = 0;
+    $("#match").hidden = false;
+    document.body.classList.add("matching");
+    $("#undo").hidden = true;
+    this.draw();
+    $("#match .m-close").focus();
+  },
+  close() {
+    $("#match").hidden = true;
+    document.body.classList.remove("matching");
+    refresh();
+  },
+  rewound(id) {
+    const i = this.deck.indexOf(id);
+    if (i >= 0 && i < this.pos) { this.pos = i; this.photo = 0; }
+  },
+  current(offset = 0) {
+    const id = this.deck[this.pos + offset];
+    return id ? allListings().find((l) => l.id === id) : null;
+  },
+  cardHtml(l, under) {
+    const imgs = (l.images || []).map(safeUrl).filter(Boolean);
+    const n = under ? 0 : Math.min(this.photo, Math.max(0, imgs.length - 1));
+    const photo = imgs.length ? `<img src="${esc(imgs[n])}" alt="${esc(l.title)}" draggable="false">` : `<div class="noimg">No photo</div>`;
+    const bars = imgs.length > 1 ? `<div class="m-bars">${imgs.map((_, i) => `<i class="${i === n ? "on" : ""}"></i>`).join("")}</div>` : "";
+    const taps = !under && imgs.length > 1 ? `<button class="m-tap prev" data-photo="-1" aria-label="Previous photo"></button><button class="m-tap next" data-photo="1" aria-label="Next photo"></button>` : "";
+    const tags = [];
+    if (l.retail && l.retail.saving) tags.push(`<span class="tag good">Save £${l.retail.saving} · ${l.retail.saving_pct}%</span>`);
+    if (l.price_drop_from) tags.push(`<span class="tag heads">Price dropped £${Math.round(l.price_drop_from - l.price)}</span>`);
+    const where = [l.location_text || l.area || "", l.distance_km != null ? `${Math.round(l.distance_km)} km` : ""].filter(Boolean).join(" · ");
+    const cond = (l.condition_issues || []).length ? `<span class="warn">${esc(l.condition_issues.join(", "))}</span>` : esc(l.condition_label || "No issues mentioned");
+    return `<div class="m-card${under ? " under" : ""}" ${under ? 'aria-hidden="true"' : `data-swipe data-id="${esc(l.id)}"`}>
+      <div class="m-photo">${photo}${bars}${taps}<span class="badge">${esc(SRC[l.source] || l.source)}</span>
+        <span class="swipe-stamp l" aria-hidden="true">DISMISS</span><span class="swipe-stamp r" aria-hidden="true">★ SHORTLIST</span></div>
+      <div class="m-info"><h2>${esc(l.title)}</h2>
+        <div class="price-row"><span class="price">${gbp(l.price)}</span>${tags.join("")}</div>
+        <div class="facts"><div><span>Collect</span><span>${esc(where || "Not stated")}</span></div>
+          <div><span>Size</span><span>${esc(l.dims || "Not stated")}</span></div>
+          <div><span>Condition</span><span>${cond}</span></div></div>
+        ${!under && safeUrl(l.url) ? `<a class="open" href="${esc(l.url)}" target="_blank" rel="noopener">Open listing on ${esc(SRC[l.source] || l.source)}</a>` : ""}
+      </div></div>`;
+  },
+  draw() {
+    const l = this.current(), next = this.current(1);
+    const total = this.deck.length, at = Math.min(this.pos + 1, total);
+    const deck = l
+      ? (next ? this.cardHtml(next, true) : "") + this.cardHtml(l, false)
+      : `<div class="m-done"><h2>All caught up</h2><div>${total ? `You've been through all ${total} find${total > 1 ? "s" : ""}.` : "There's nothing new to go through right now."}<br>Your shortlist keeps the ones you liked.</div>
+          <button class="btn" style="flex:none;padding:0 24px" data-mclose>Back to the list</button></div>`;
+    $("#match").innerHTML = `<div class="m-top"><span class="t">Match mode</span>
+        <span class="c">${l ? `${at} of ${total}` : ""}</span>
+        <button class="m-close" data-mclose aria-label="Close match mode">×</button></div>
+      <div class="m-deck">${deck}</div>
+      <div class="m-btns">
+        <button class="m-btn back" data-mundo aria-label="Undo" ${undoStack.length ? "" : "disabled"}>↺</button>
+        <button class="m-btn no" data-mswipe="-1" aria-label="Dismiss" ${l ? "" : "disabled"}>✕</button>
+        <button class="m-btn yes" data-mswipe="1" aria-label="Shortlist" ${l ? "" : "disabled"}>★</button>
+      </div>
+      <div class="m-keys">Keys: ← dismiss · → shortlist · Backspace undo · Space next photo · Esc close</div>`;
+  },
+  swipe(dir) {
+    const el = $("#match .m-card:not(.under)");
+    if (el) commitSwipe(el, dir);
+  },
+  step(d) {
+    const l = this.current();
+    const n = (l?.images || []).filter((u) => safeUrl(u)).length;
+    if (n < 2) return;
+    this.photo = (Math.min(this.photo, n - 1) + d + n) % n;
+    this.draw();
+  },
+};
+
+document.addEventListener("click", (e) => {
+  if ($("#match").hidden) return;
+  if (e.target.closest("[data-mclose]")) match.close();
+  else if (e.target.closest("[data-mundo]")) undo();
+  else if (e.target.closest("[data-mswipe]")) match.swipe(Number(e.target.closest("[data-mswipe]").dataset.mswipe));
+  else if (e.target.closest("[data-photo]")) match.step(Number(e.target.closest("[data-photo]").dataset.photo));
+  else return;
+  e.stopPropagation();
+}, true);
+
+document.addEventListener("keydown", (e) => {
+  if ($("#match").hidden || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k === "Escape") match.close();
+  else if (k === "ArrowLeft") match.swipe(-1);
+  else if (k === "ArrowRight") match.swipe(1);
+  else if (k === "Backspace" || k === "z" || k === "u") undo();
+  else if (k === " ") match.step(e.shiftKey ? -1 : 1);
+  else return;
+  e.preventDefault();
+});
 
 document.addEventListener("click", async (e) => {
   const chip = e.target.closest("[data-chip]");
@@ -348,8 +635,11 @@ document.addEventListener("click", async (e) => {
   if (act) {
     const id = act.closest("[data-id]").dataset.id;
     act.disabled = true;
-    try { await setStatus(id, act.dataset.act); } catch (err) { act.disabled = false; toast("Couldn't save that. Check your connection."); }
+    decide(id, act.dataset.act);
     return;
+  }
+  if (e.target.closest("[data-match]")) { match.open(); return; }
+  if (e.target.closest("#undo")) { undo(); return;
   }
   const rm = e.target.closest("[data-remove]");
   if (rm) {
@@ -388,6 +678,10 @@ window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); }
   }
   DATA.today = DATA.today || []; DATA.earlier = DATA.earlier || []; DATA.shortlist = DATA.shortlist || [];
   DATA.searches = DATA.searches || { products: [], areas: [] };
+  if (LOCAL) {
+    for (const id of localStore.get("dismissed", [])) choice[id] = "dismissed";
+    for (const id of localStore.get("shortlist", [])) choice[id] = "shortlisted";
+  }
   render();
 })();
 </script>
