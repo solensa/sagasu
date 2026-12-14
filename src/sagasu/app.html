@@ -143,6 +143,13 @@ article .swipe-stamp{top:40%}
 .swipe-stamp.l{right:16px;color:var(--seal);border-color:var(--seal);transform:rotate(12deg)}
 .swipe-stamp.r{left:16px;color:var(--matcha);border-color:var(--matcha);background:var(--matcha-bg);transform:rotate(-12deg)}
 .star{position:absolute;right:12px;top:12px;background:var(--indigo);color:#fff;font-size:12px;font-weight:600;padding:5px 10px;border-radius:4px}
+.mouse-only{display:none}
+@media (hover: hover) and (pointer: fine){ .mouse-only{display:inline} .touch-only{display:none} }
+.quick{position:absolute;left:12px;bottom:12px;display:flex;gap:10px}
+.qb{width:48px;height:48px;border-radius:50%;border:1px solid var(--chip-line);background:#fff;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(28,27,26,.2);padding:0}
+.qb.no{color:var(--seal)}
+.qb.yes{color:var(--indigo)}
+.qb.yes[aria-pressed="true"]{background:var(--indigo);border-color:var(--indigo);color:#fff}
 .hint-row{display:flex;align-items:center;gap:12px;justify-content:space-between}
 .hint-row .note{flex:1}
 .match-btn{flex:none;height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--indigo);background:#fff;color:var(--indigo);font-size:14px;font-weight:600}
@@ -244,7 +251,7 @@ function header(view) {
       (bits.length ? `<div class="sub">${esc(bits.join(" · "))}</div>` : "") +
       `<div style="display:flex;flex-direction:column;gap:6px"><div class="label">Looking for</div><div class="chips">${chips(products, state.product, "product")}</div></div>` +
       `<div style="display:flex;flex-direction:column;gap:6px"><div class="label">Near</div><div class="chips">${chips(areas, state.area, "area")}</div></div>` +
-      `<div class="hint-row"><span class="note">Swipe a find left to dismiss it, right to shortlist it.</span><button class="match-btn" data-match>Match mode</button></div>`;
+      `<div class="hint-row"><span class="note"><span class="touch-only">Swipe a find left to dismiss it, right to shortlist it, or use the buttons.</span><span class="mouse-only">Use ✕ to dismiss and ☆ to shortlist a find, or drag a card sideways.</span></span><button class="match-btn" data-match>Match mode</button></div>`;
   }
   return brand + `<h1>${view === "shortlist" ? "Shortlist" : "Searches"}</h1>` +
     `<div class="sub">${view === "shortlist" ? "Saved listings, checked each morning" : "What Sagasu looks for each morning"}</div>`;
@@ -280,7 +287,8 @@ function card(l) {
     <div class="photos"><div class="strip" data-strip>${strip}</div>
       <span class="badge">${esc(SRC[l.source] || l.source)}</span>
       ${imgs.length > 1 ? `<span class="count" data-count>1 / ${imgs.length}</span>` : ""}
-      ${shortlisted ? `<span class="star">★ Shortlisted</span>` : ""}</div>
+      ${shortlisted ? `<span class="star">★ Shortlisted</span>` : ""}
+      <div class="quick"><button class="qb no" data-act="dismissed" aria-label="Dismiss ${esc(l.title)}">✕</button><button class="qb yes" data-act="${shortlisted ? "reported" : "shortlisted"}" aria-pressed="${shortlisted}" aria-label="${shortlisted ? "Remove from shortlist" : "Shortlist"} ${esc(l.title)}">${shortlisted ? "★" : "☆"}</button></div></div>
     <div class="body">
       <h2>${esc(l.title)}</h2>
       <div class="price-row"><span class="price">${gbp(l.price)}</span>${tags.join("")}</div>
@@ -291,8 +299,8 @@ function card(l) {
         <div><span>Condition</span>${cond}</div>
       </div>
       <div class="actions">
-        <button class="btn secondary" data-act="dismissed">Dismiss</button>
-        <button class="btn" data-act="${shortlisted ? "reported" : "shortlisted"}" aria-pressed="${shortlisted}">${shortlisted ? "★ Shortlisted" : "Shortlist"}</button>
+        <button class="btn secondary" data-act="dismissed">✕ Dismiss</button>
+        <button class="btn" data-act="${shortlisted ? "reported" : "shortlisted"}" aria-pressed="${shortlisted}">${shortlisted ? "★ Shortlisted" : "☆ Shortlist"}</button>
       </div>
       ${safeUrl(l.url) ? `<a class="open" href="${esc(l.url)}" target="_blank" rel="noopener">Open listing on ${esc(SRC[l.source] || l.source)}</a>` : ""}
     </div></article>`;
