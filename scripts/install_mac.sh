@@ -3,6 +3,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
+# macOS blocks background jobs from reading Documents, Desktop and Downloads, so the 07:30 run would fail there
+case "$(echo "$REPO" | tr '[:upper:]' '[:lower:]')" in
+  "$(echo "$HOME" | tr '[:upper:]' '[:lower:]')"/documents/*|"$(echo "$HOME" | tr '[:upper:]' '[:lower:]')"/desktop/*|"$(echo "$HOME" | tr '[:upper:]' '[:lower:]')"/downloads/*)
+    echo "Sagasu is in $REPO, which macOS won't let the 07:30 schedule open."
+    echo "Move it to your home folder and run the installer again:"
+    echo "  mv \"$REPO\" ~/sagasu && cd ~/sagasu && bash scripts/install_mac.sh"
+    exit 1;;
+esac
 
 # Find the newest Python 3.11+ (macOS's own python3 is 3.9, which is too old)
 PY=""

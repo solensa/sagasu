@@ -28,6 +28,7 @@ You need a Mac with Python 3.11 or newer (macOS's built-in Python 3.9 is too old
 ### 1. Get the code and install it
 
 ```bash
+cd ~   # not inside Documents, Desktop or Downloads: macOS blocks the 07:30 run there
 git clone https://github.com/solensa/sagasu.git
 cd sagasu
 ./scripts/install_mac.sh
