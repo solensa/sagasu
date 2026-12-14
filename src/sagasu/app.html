@@ -145,11 +145,14 @@ article .swipe-stamp{top:40%}
 .star{position:absolute;right:12px;top:12px;background:var(--indigo);color:#fff;font-size:12px;font-weight:600;padding:5px 10px;border-radius:4px}
 .mouse-only{display:none}
 @media (hover: hover) and (pointer: fine){ .mouse-only{display:inline} .touch-only{display:none} }
-.quick{position:absolute;left:12px;bottom:12px;display:flex;gap:10px}
-.qb{width:48px;height:48px;border-radius:50%;border:1px solid var(--chip-line);background:#fff;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(28,27,26,.2);padding:0}
-.qb.no{color:var(--seal)}
-.qb.yes{color:var(--indigo)}
-.qb.yes[aria-pressed="true"]{background:var(--indigo);border-color:var(--indigo);color:#fff}
+.actions.likes{justify-content:center;gap:24px;margin-top:6px}
+.actions.likes .m-btn{width:60px;height:60px;font-size:26px}
+.m-btn.yes[aria-pressed="false"]{background:#fff;color:var(--indigo)}
+.m-btn.yes[aria-pressed="true"]{background:var(--indigo);color:#fff}
+.taste{display:flex;gap:6px;flex-wrap:wrap}
+.taste .tag{font-size:12px;padding:4px 8px}
+.words{background:#fff;padding:4px 16px 14px;display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.4}
+.words .w{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .hint-row{display:flex;align-items:center;gap:12px;justify-content:space-between}
 .hint-row .note{flex:1}
 .match-btn{flex:none;height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--indigo);background:#fff;color:var(--indigo);font-size:14px;font-weight:600}
@@ -251,7 +254,7 @@ function header(view) {
       (bits.length ? `<div class="sub">${esc(bits.join(" · "))}</div>` : "") +
       `<div style="display:flex;flex-direction:column;gap:6px"><div class="label">Looking for</div><div class="chips">${chips(products, state.product, "product")}</div></div>` +
       `<div style="display:flex;flex-direction:column;gap:6px"><div class="label">Near</div><div class="chips">${chips(areas, state.area, "area")}</div></div>` +
-      `<div class="hint-row"><span class="note"><span class="touch-only">Swipe a find left to dismiss it, right to shortlist it, or use the buttons.</span><span class="mouse-only">Use ✕ to dismiss and ☆ to shortlist a find, or drag a card sideways.</span></span><button class="match-btn" data-match>Match mode</button></div>`;
+      `<div class="hint-row"><span class="note"><span class="touch-only">Swipe right to like a find (it goes on your shortlist), left for nope. Or tap ★ and ✕.</span><span class="mouse-only">Click ★ to like a find (it goes on your shortlist) or ✕ for nope. You can also drag cards sideways.</span></span><button class="match-btn" data-match>Match mode</button></div>`;
   }
   return brand + `<h1>${view === "shortlist" ? "Shortlist" : "Searches"}</h1>` +
     `<div class="sub">${view === "shortlist" ? "Saved listings, checked each morning" : "What Sagasu looks for each morning"}</div>`;
@@ -265,6 +268,13 @@ function retailLine(l) {
   const where = r.retailer ? ` at ${esc(r.retailer)}` : "";
   const link = safeUrl(r.url) ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener">check</a>` : "";
   return `${name} ${gbp(r.price)} new${where}${link}`;
+}
+
+// Words Sagasu has learned from your likes and nopes (worked out on the Mac each morning)
+function tasteTags(l) {
+  const t = l.taste;
+  if (!t || (!t.likes?.length && !t.avoids?.length)) return "";
+  return `<div class="taste">${t.likes?.length ? `<span class="tag good">You like: ${esc(t.likes.join(", "))}</span>` : ""}${t.avoids?.length ? `<span class="tag heads">You usually skip: ${esc(t.avoids.join(", "))}</span>` : ""}</div>`;
 }
 
 function card(l) {
@@ -283,24 +293,24 @@ function card(l) {
   const rl = retailLine(l);
   const shortlisted = statusOf(l) === "shortlisted";
   return `<article data-id="${esc(l.id)}" data-swipe>
-    <span class="swipe-stamp l" aria-hidden="true">DISMISS</span><span class="swipe-stamp r" aria-hidden="true">★ SHORTLIST</span>
+    <span class="swipe-stamp l" aria-hidden="true">NOPE</span><span class="swipe-stamp r" aria-hidden="true">LIKE ★</span>
     <div class="photos"><div class="strip" data-strip>${strip}</div>
       <span class="badge">${esc(SRC[l.source] || l.source)}</span>
       ${imgs.length > 1 ? `<span class="count" data-count>1 / ${imgs.length}</span>` : ""}
-      ${shortlisted ? `<span class="star">★ Shortlisted</span>` : ""}
-      <div class="quick"><button class="qb no" data-act="dismissed" aria-label="Dismiss ${esc(l.title)}">✕</button><button class="qb yes" data-act="${shortlisted ? "reported" : "shortlisted"}" aria-pressed="${shortlisted}" aria-label="${shortlisted ? "Remove from shortlist" : "Shortlist"} ${esc(l.title)}">${shortlisted ? "★" : "☆"}</button></div></div>
+      ${shortlisted ? `<span class="star">★ Shortlisted</span>` : ""}</div>
     <div class="body">
       <h2>${esc(l.title)}</h2>
       <div class="price-row"><span class="price">${gbp(l.price)}</span>${tags.join("")}</div>
       ${rl ? `<div class="note">${rl}</div>` : ""}
+      ${tasteTags(l)}
       <div class="facts">
         <div><span>Collect</span><span>${esc(l.location_text || "Location not stated")}${dist}</span></div>
         <div><span>Size</span><span>${esc(l.dims || "Not stated")}</span></div>
         <div><span>Condition</span>${cond}</div>
       </div>
-      <div class="actions">
-        <button class="btn secondary" data-act="dismissed">✕ Dismiss</button>
-        <button class="btn" data-act="${shortlisted ? "reported" : "shortlisted"}" aria-pressed="${shortlisted}">${shortlisted ? "★ Shortlisted" : "☆ Shortlist"}</button>
+      <div class="actions likes">
+        <button class="m-btn no" data-act="dismissed" aria-label="Nope: dismiss ${esc(l.title)}">✕</button>
+        <button class="m-btn yes" data-act="${shortlisted ? "reported" : "shortlisted"}" aria-pressed="${shortlisted}" aria-label="${shortlisted ? "Unlike: remove from shortlist" : "Like: add to shortlist"} ${esc(l.title)}">★</button>
       </div>
       ${safeUrl(l.url) ? `<a class="open" href="${esc(l.url)}" target="_blank" rel="noopener">Open listing on ${esc(SRC[l.source] || l.source)}</a>` : ""}
     </div></article>`;
@@ -353,6 +363,19 @@ function viewShortlist() {
   }).join("");
 }
 
+function tasteSection() {
+  const t = DATA.taste;
+  if (!t) return "";
+  const chips = (ws, cls) => ws.length ? `<div class="w">${ws.map((w) => `<span class="tag ${cls}">${esc(w)}</span>`).join("")}</div>` : "";
+  const body = !t.ready
+    ? `<div>Sagasu starts ranking finds once you've liked at least ${t.need} and noped at least ${t.need}. So far: ${t.liked} liked, ${t.dismissed} noped.</div>`
+    : `<div>From ${t.liked} likes and ${t.dismissed} nopes. Finds with these words now move up or down the list.</div>` +
+      (t.look_for.length ? `<div><b>Worth looking for</b>${chips(t.look_for, "good")}</div>` : "") +
+      (t.avoid.length ? `<div><b>Usually a nope</b>${chips(t.avoid, "heads")}</div>` : "") +
+      `<div class="note">To act on these, add a word as "nice to have" above.</div>`;
+  return `<div class="half"><div class="section">Learned from your swipes</div><div class="words">${body}</div></div>`;
+}
+
 function viewSearches() {
   const s = DATA.searches;
   const note = LOCAL ? `<div class="banner heads" style="margin-top:12px">This is the offline copy. Changes here aren't saved; use the online report to edit searches.</div>` : "";
@@ -371,6 +394,7 @@ function viewSearches() {
     `<form class="add" data-add="areas"><div class="two"><div><label for="na">Town or postcode</label><input id="na" name="name" placeholder="e.g. Winchester" required maxlength="60" autocomplete="off"></div>
       <div style="flex:0 0 96px"><label for="nr">Radius km</label><input id="nr" name="radius_km" type="number" min="1" max="100" value="30" inputmode="numeric"></div></div>
       <button class="btn" type="submit">Add</button></form></div>` +
+    tasteSection() +
     `<div class="foot">New searches start at the next morning run.</div></div>`;
 }
 
@@ -421,7 +445,7 @@ async function decide(id, status, { quiet = false } = {}) {
   undoStack.push({ id, prev });
   if (undoStack.length > 50) undoStack.shift();
   refresh();
-  if (!quiet && $("#match").hidden) toast(status === "dismissed" ? "Dismissed" : status === "shortlisted" ? "★ Added to your shortlist" : "Removed from your shortlist");
+  if (!quiet && $("#match").hidden) toast(status === "dismissed" ? "Nope. Dismissed" : status === "shortlisted" ? "★ Liked. It's on your shortlist" : "Removed from your shortlist");
   try { await saveStatus(id, status); }
   catch {
     choice[id] = prev;
@@ -574,9 +598,10 @@ const match = {
     const cond = (l.condition_issues || []).length ? `<span class="warn">${esc(l.condition_issues.join(", "))}</span>` : esc(l.condition_label || "No issues mentioned");
     return `<div class="m-card${under ? " under" : ""}" ${under ? 'aria-hidden="true"' : `data-swipe data-id="${esc(l.id)}"`}>
       <div class="m-photo">${photo}${bars}${taps}<span class="badge">${esc(SRC[l.source] || l.source)}</span>
-        <span class="swipe-stamp l" aria-hidden="true">DISMISS</span><span class="swipe-stamp r" aria-hidden="true">★ SHORTLIST</span></div>
+        <span class="swipe-stamp l" aria-hidden="true">NOPE</span><span class="swipe-stamp r" aria-hidden="true">LIKE ★</span></div>
       <div class="m-info"><h2>${esc(l.title)}</h2>
         <div class="price-row"><span class="price">${gbp(l.price)}</span>${tags.join("")}</div>
+        ${tasteTags(l)}
         <div class="facts"><div><span>Collect</span><span>${esc(where || "Not stated")}</span></div>
           <div><span>Size</span><span>${esc(l.dims || "Not stated")}</span></div>
           <div><span>Condition</span><span>${cond}</span></div></div>
