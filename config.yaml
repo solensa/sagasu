@@ -7,6 +7,13 @@ report:
   timezone: Europe/London
   notify_at: "08:00"        # the alert waits until this time if the run finishes early
 
+# Photo taste: learns what you like the look of from your likes and nopes, separately for each
+# product, across all areas. Free; the model (about 350 MB) downloads on the first run.
+photos:
+  enabled: true
+  min_each: 3               # likes and nopes needed for a product before its photo taste counts
+  min_good_matches: 5       # fewer good-looking finds than this for a product: search deeper for it
+
 # facebook: the Marketplace location from facebook.com/marketplace/<this>/ . If the run log says an area's
 # results "look the same" as another's, Facebook doesn't know that name: open Marketplace in your browser,
 # set the location to that town, and copy the word or number after /marketplace/ in the address bar.

@@ -113,6 +113,15 @@ class FacebookAdapter:
             self.blocked = True
         return parse_cards(cards)
 
+    def search_more(self, product: Product, query: str, area: Area) -> list[Listing]:
+        """The same search, scrolled about three times further, for when today's finds look like poor matches."""
+        normal = self.max_scrolls
+        self.max_scrolls = normal * 3
+        try:
+            return self.search(product, query, area)
+        finally:
+            self.max_scrolls = normal
+
     def details(self, listing: Listing) -> Listing:
         if getattr(self, "gone", False):
             return listing

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from . import dedupe, extract, matcher
+from . import photos as photos_mod
 from . import taste as taste_mod
 from .config import Config
 from .db import DB
@@ -114,25 +115,38 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
     return list(found.values())
 
 
-def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
-        lookup: ClaudeLookup | None, max_details: int = 60,
-        statuses: dict[str, str] | None = None, progress: Callable[[str], None] = log.info) -> tuple[list[Listing], RunStats]:
-    stats = RunStats()
-    by_name = {a.name: a for a in adapters}
-    run_started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+def collect_more(cfg: Config, adapters: list[Any], products: list[str], stats: RunStats) -> list[Listing]:
+    """A deeper search (more scrolling / the next page) for the given items, where the site supports it."""
+    found: dict[str, Listing] = {}
+    wanted = [p for p in cfg.products if p.name in products]
+    for ad in adapters:
+        if not hasattr(ad, "search_more") or getattr(ad, "gone", False) or getattr(ad, "blocked", False):
+            continue
+        for product in wanted:
+            for query in product.queries[: ad.max_queries_per_product]:
+                for area in cfg.areas:
+                    try:
+                        results = ad.search_more(product, query, area)
+                    except Exception as e:
+                        log.warning("%s deeper search failed (%s, %s): %s", ad.name, query, area.name, e)
+                        continue
+                    for l in results:
+                        l.product = l.product or product.name
+                        l.area = l.area or area.name
+                        found.setdefault(l.id, l)
+        if hasattr(ad, "_b"):
+            ad.close()
+    return list(found.values())
 
-    # 0. Shortlist / dismiss choices made on the phone since the last run
-    for lid, st in (statuses or {}).items():
-        if db.get(lid) and st in ("shortlisted", "dismissed", "reported"):
-            db.set_status(lid, st)
-    taste_mod.record(db, statuses or {})
-    taste = taste_mod.from_db(db)
 
-    # 1. Collect
-    progress("Collecting listings")
-    raw = collect(cfg, adapters, stats)
+def _hidden(db: DB, listing_id: str) -> bool:
+    row = db.get(listing_id)
+    return bool(row) and row["status"] in ("dismissed", "duplicate")
 
-    # 2. Match on keywords (title first; descriptions come later for survivors)
+
+def match_and_place(cfg: Config, raw: list[Listing], geocoder: Geocoder | None) -> tuple[list[Listing], int]:
+    """Keyword match (title first; descriptions come later for survivors), then distance."""
+    # Match on keywords (title first; descriptions come later for survivors)
     candidates: list[Listing] = []
     for l in raw:
         m = matcher.best_product(l, cfg, hint=l.product)
@@ -158,11 +172,57 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
             kept.append(l)
         else:
             dropped_far += 1
+    return kept, dropped_far
+
+
+def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
+        lookup: ClaudeLookup | None, max_details: int = 60,
+        statuses: dict[str, str] | None = None, progress: Callable[[str], None] = log.info,
+        photos: "photos_mod.Photos | None" = None) -> tuple[list[Listing], RunStats]:
+    stats = RunStats()
+    by_name = {a.name: a for a in adapters}
+    run_started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    # 0. Shortlist / dismiss choices made on the phone since the last run
+    for lid, st in (statuses or {}).items():
+        if db.get(lid) and st in ("shortlisted", "dismissed", "reported"):
+            db.set_status(lid, st)
+    taste_mod.record(db, statuses or {})
+    taste = taste_mod.from_db(db)
+    taste_labels = taste_mod.labels(db)
+
+    # 1. Collect
+    progress("Collecting listings")
+    raw = collect(cfg, adapters, stats)
+
+    # 2-3. Match on keywords and keep only listings inside an area
+    kept, dropped_far = match_and_place(cfg, raw, geocoder)
     if dropped_far:
         log.info("dropped %d listings outside your areas or with no usable location", dropped_far)
     per_area: dict[str, int] = {}
     for l in kept:
         per_area[l.area or "unknown"] = per_area.get(l.area or "unknown", 0) + 1
+    # 3b. Photo taste: fingerprint the finds, and dig deeper for items whose finds today look like poor matches
+    if photos:
+        try:
+            photos.learn(taste_labels)
+            photos.fingerprint(l for l in kept if not _hidden(db, l.id))
+            min_good = int((cfg.raw.get("photos") or {}).get("min_good_matches", 5))
+            poor = photos.poor_products([l for l in kept if not _hidden(db, l.id)], min_good)
+            if poor:
+                progress("Looking further for " + ", ".join(poor))
+                seen = {l.id for l in raw}
+                more = [l for l in collect_more(cfg, adapters, poor, stats) if l.id not in seen]
+                extra, _ = match_and_place(cfg, more, geocoder)
+                photos.fingerprint(extra)
+                log.info("deeper search for %s: %d more listings, %d matched", ", ".join(poor), len(more), len(extra))
+                kept += extra
+
+        except Exception as e:
+            log.warning("photo taste skipped today: %s", e)
+            stats.errors["photos"] = str(e)[:300]
+            photos = None
+
     log.info("matching listings by area: %s", ", ".join(f"{a} {n}" for a, n in sorted(per_area.items())) or "none")
     stats.matched = len(kept)
 
@@ -189,7 +249,15 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
     todays = [l for l in todays if l.id not in dupes]
 
     # 6. Details for the best new items: description, more photos, then dimensions, condition, brand, prices
-    todays.sort(key=lambda l: (bool(l.price_drop_from), l.score), reverse=True)
+    def appeal(l: Listing) -> float:
+        """Words and looks you've liked for this item, from your swipes."""
+        a = (taste.judge(l) or {}).get("nudge") or 0
+        if photos:
+            a += photos.judge(l) or 0
+        return a
+
+    # Price drops first, then the finds most likely to appeal: they get the detail reads
+    todays.sort(key=lambda l: (bool(l.price_drop_from), l.score + appeal(l)), reverse=True)
     progress(f"Reading details for up to {max_details} listings")
     fetched = 0
     survivors: list[Listing] = []
@@ -249,10 +317,7 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
         if l.distance_km is not None:
             s -= l.distance_km / 15
         s += min(len(l.images), 4) * 0.5
-        j = taste.judge(l)          # words you've tended to like or dismiss
-        if j:
-            s += j["nudge"]
-        return s
+        return s + appeal(l)        # words and looks you've tended to like or dismiss
 
     survivors.sort(key=rank, reverse=True)
     if lookup is not None:
@@ -277,7 +342,8 @@ def pick_for_report(ranked: list[Listing], cfg: Config, limit: int) -> list[List
 
 
 def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, date: str,
-                   seen_since: str | None = None, max_earlier: int = 60) -> dict[str, Any]:
+                   seen_since: str | None = None, max_earlier: int = 60,
+                   photos: "photos_mod.Photos | None" = None) -> dict[str, Any]:
     """Everything the phone page needs, as JSON."""
     shortlisted = db.by_status("shortlisted")
     taste = taste_mod.from_db(db)
@@ -294,7 +360,8 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
                 earlier.append(l)
         # Nearest first, nudged by the words you've tended to like or dismiss
         earlier.sort(key=lambda l: (l.distance_km is None,
-                                    (l.distance_km or 0) / 15 - ((taste.judge(l) or {}).get("nudge") or 0)))
+                                    (l.distance_km or 0) / 15 - ((taste.judge(l) or {}).get("nudge") or 0)
+                                    - ((photos.judge(l) if photos else None) or 0)))
         earlier = pick_for_report(earlier, cfg, max_earlier)
     # Only shortlisted listings are ever marked sold, so these are former shortlist items
     sold = db.by_status("sold")[-10:]
@@ -314,7 +381,7 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
         "today": [card(l, "new") for l in todays],
         "earlier": [card(l, "reported") for l in earlier],
         "shortlist": [card(l, "shortlisted") for l in shortlisted] + [card(l, "sold") for l in sold],
-        "taste": taste.summary(),
+        "taste": dict(taste.summary(), photos=photos_mod.stats_for(photos)),
         "searches": {
             "products": [{"name": p.name, "prefer": p.prefer, "queries": p.queries} for p in cfg.products],
             "areas": [{"name": a.name, "radius_km": a.radius_km} for a in cfg.areas],

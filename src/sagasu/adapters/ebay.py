@@ -45,7 +45,7 @@ class EbayAdapter:
                 "Accept-Language": "en-GB"}
 
     # ---- search ---------------------------------------------------------
-    def search(self, product: Product, query: str, area: Area) -> list[Listing]:
+    def search(self, product: Product, query: str, area: Area, offset: int = 0) -> list[Listing]:
         if not area.postcode:
             return []
         filters = ",".join([
@@ -56,11 +56,17 @@ class EbayAdapter:
             "pickupRadiusUnit:km",
         ])
         params = {"q": query, "filter": filters, "limit": "100", "sort": "newlyListed"}
+        if offset:
+            params["offset"] = str(offset)
         if self.category_ids:
             params["category_ids"] = self.category_ids
         r = self.http.get("/buy/browse/v1/item_summary/search", params=params, headers=self._auth())
         r.raise_for_status()
         return [self._from_summary(s) for s in r.json().get("itemSummaries", [])]
+
+    def search_more(self, product: Product, query: str, area: Area) -> list[Listing]:
+        """The next 200 results, for when today's finds look like poor matches."""
+        return self.search(product, query, area, offset=100) + self.search(product, query, area, offset=200)
 
     @staticmethod
     def _from_summary(s: dict[str, Any]) -> Listing:

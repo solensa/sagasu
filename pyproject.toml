@@ -10,6 +10,7 @@ dependencies = [
   "pillow>=10",
   "python-dotenv>=1",
   "anthropic>=0.70",
+  "fastembed>=0.7",   # photo taste: CLIP image model on ONNX, no PyTorch
 ]
 
 [project.optional-dependencies]
