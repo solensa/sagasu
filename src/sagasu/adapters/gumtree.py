@@ -134,7 +134,7 @@ class GumtreeAdapter:
                 time.sleep(30)
                 self.b.goto(url, wait_selector="a[href*='/p/']")
         self.challenges = getattr(self, "challenges", 0) + 1
-        if self.challenges >= 2:
+        if self.challenges >= 1:
             from .browser import BrowserGone
             raise BrowserGone("Gumtree's bot check didn't clear")
 

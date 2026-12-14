@@ -3,7 +3,7 @@
 # with this file at the start of each run, so you rarely need to edit it.
 
 report:
-  max_listings: 30          # cards in the morning report
+  max_listings: 50          # new cards in the morning report; the rest wait for the next day
   timezone: Europe/London
   notify_at: "08:00"        # the alert waits until this time if the run finishes early
 

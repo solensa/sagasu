@@ -60,6 +60,10 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
         done = 0
         by_area: dict[str, dict[str, set[str]]] = {}
         empty_run = 0           # empty searches in a row
+        # Per area: [searches whose results matched another area's, searches, that area]. A few matches are
+        # normal (rare items get padded with the same nationwide listings); most of them means the site
+        # is ignoring the location
+        same_as: dict[str, list] = {}
         for product in cfg.products:
             for query in product.queries[: ad.max_queries_per_product]:
                 for area in cfg.areas:
@@ -76,12 +80,13 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
                         continue
                     log.info("%s: %r near %s: %d listings", ad.name, query, area.name, len(results))
                     ids = {l.id for l in results}
+                    tally = same_as.setdefault(area.name, [0, 0, ""])
+                    tally[1] += 1
                     for other_area, other_ids in by_area.get(query, {}).items():
                         if ids and len(ids & other_ids) > 0.8 * len(ids):
-                            log.warning("%s: results near %s are almost the same as near %s, so the site may be "
-                                        "ignoring the location", ad.name, area.name, other_area)
-                            stats.errors.setdefault(f"{ad.name} location", f"results near {area.name} look the same as near "
-                                                    f"{other_area}; check that area's {ad.name} setting in config.yaml")
+                            tally[0] += 1
+                            tally[2] = other_area
+                            break
                     by_area.setdefault(query, {})[area.name] = ids
                     done += 1
                     empty_run = 0 if results else empty_run + 1
@@ -108,6 +113,12 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
                         l.area = l.area or area.name
                         found.setdefault(l.id, l)
                     n += len(results)
+        for area_name, (same, total_n, other) in same_as.items():
+            if total_n >= 3 and same > total_n / 2:
+                log.warning("%s: results near %s were almost the same as near %s in %d of %d searches, so the site "
+                            "may be ignoring the location", ad.name, area_name, other, same, total_n)
+                stats.errors.setdefault(f"{ad.name} location", f"results near {area_name} look the same as near "
+                                        f"{other}; check that area's {ad.name} setting in config.yaml")
         stats.searched[ad.name] = n
         if hasattr(ad, "_b"):
             ad.close()   # close this site's browser window; it reopens if details are needed later
@@ -353,7 +364,7 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
         today_ids = {l.id for l in todays}
         areas = {a.name for a in cfg.areas}
         for row in db.active_since(seen_since):
-            if row["status"] == "shortlisted" or row["id"] in today_ids:
+            if row["status"] != "reported" or row["id"] in today_ids:
                 continue
             l = Listing.from_dict(json.loads(row["data"]))
             if l.area in areas:
