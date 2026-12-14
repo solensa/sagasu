@@ -113,11 +113,15 @@ def record(db, statuses: dict[str, str]) -> None:
     db.kv_put(LABELS_KEY, labels)
 
 
-def from_db(db) -> Taste:
+def labels(db) -> dict[str, str]:
     got = db.kv_get(LABELS_KEY)
-    labels: dict[str, str] = got[0] if got else {}
+    return dict(got[0]) if got else {}
+
+
+def from_db(db) -> Taste:
+    labels_ = labels(db)
     liked, disliked = [], []
-    for lid, lab in labels.items():
+    for lid, lab in labels_.items():
         l = db.listing(lid)
         if l:
             (liked if lab == "like" else disliked).append(l)

@@ -96,9 +96,12 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     start_errors: dict[str, str] = {}
     adapters = build_adapters(cfg, headless=not args.show_browser, errors=start_errors)
+    photos = None
     try:
         seen_since = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        todays, stats = run(cfg, db, adapters, geocoder, lookup, statuses=statuses)
+        from .photos import setup as photos_setup
+        photos = photos_setup(cfg, db, HOME)
+        todays, stats = run(cfg, db, adapters, geocoder, lookup, statuses=statuses, photos=photos)
         stats.errors.update(start_errors)
         fb = cfg.sources.get("facebook", {})
         fb_count = stats.searched.get("facebook", 0)
@@ -115,7 +118,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                                      "gumtree": {"enabled": False}}
             fb_adapters = build_adapters(fb_cfg, headless=not args.show_browser, fb_profile="account")
             adapters = [a for a in adapters if a.name != "facebook"] + fb_adapters
-            more, stats2 = run(fb_cfg, db, fb_adapters, geocoder, lookup)
+            more, stats2 = run(fb_cfg, db, fb_adapters, geocoder, lookup, photos=photos)
             stats.searched["facebook (signed in)"] = stats2.searched.get("facebook", 0)
             stats.new += stats2.new
             stats.price_drops += stats2.price_drops
@@ -136,7 +139,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     db.kv_put(month_key, month)
     claude = {"today": spent, "month": month}
 
-    payload = report_payload(db, cfg, todays, stats, today, seen_since=seen_since)
+    payload = report_payload(db, cfg, todays, stats, today, seen_since=seen_since, photos=photos)
     payload["usage"] = usage_summary(None, claude)
     db.mark_reported([l.id for l in todays], today)
     db.commit()
