@@ -160,43 +160,110 @@ article .swipe-stamp{top:40%}
 .undo[hidden]{display:none}
 @media (min-width: 900px){ .undo{bottom:24px;right:24px} }
 
-/* ---- match mode: one listing at a time ---- */
-.match{position:fixed;inset:0;z-index:20;background:var(--paper);display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
-.match[hidden]{display:none}
-.m-top{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 8px 0 16px;background:#fff;border-bottom:1px solid var(--line)}
-.m-top .t{font-family:var(--display);font-size:18px;font-weight:700}
-.m-top .c{font-size:13px;color:var(--muted);font-weight:600}
-.m-close{width:44px;height:44px;border:0;background:none;font-size:26px;line-height:1;color:var(--ink)}
-.m-deck{flex:1;min-height:0;position:relative;width:100%;max-width:480px;margin:0 auto;padding:12px 12px 0}
-.m-card{position:absolute;inset:12px 12px 0;background:#fff;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 6px 24px rgba(28,27,26,.12);touch-action:none;user-select:none;-webkit-user-select:none}
-.m-card.under{transform:scale(.95) translateY(10px);box-shadow:none;opacity:.7}
-.m-photo{position:relative;flex:1;min-height:0;background:#DCD6CB}
-.m-photo{overflow:hidden}
-.m-photo img{position:relative;width:100%;height:100%;object-fit:contain;display:block;-webkit-user-drag:none}
-.m-photo img.bg{position:absolute;inset:-20px;width:calc(100% + 40px);height:calc(100% + 40px);object-fit:cover;filter:blur(18px) brightness(.92);opacity:.85}
-.m-photo .noimg{height:100%}
-.m-bars{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:4px}
-.m-bars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.5)}
-.m-bars i.on{background:#fff}
-.m-photo .badge{top:20px}
-.m-tap{position:absolute;top:0;bottom:0;width:35%;border:0;background:none;padding:0}
-.m-tap.prev{left:0}.m-tap.next{right:0}
-.m-info{flex:none;padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px}
-.m-info h2{font-size:17px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.m-info .price{font-size:26px}
-.m-info .facts{font-size:13px;gap:4px}
-.m-info .open{height:auto;justify-content:flex-start;font-size:14px}
-.m-btns{flex:none;display:flex;justify-content:center;align-items:center;gap:20px;padding:14px 0 16px}
+/* round ✕ / ★ buttons on the list cards */
 .m-btn{width:64px;height:64px;border-radius:50%;border:1px solid var(--chip-line);background:#fff;font-size:28px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(28,27,26,.1)}
 .m-btn.no{color:var(--seal);border-color:var(--seal)}
 .m-btn.yes{background:var(--indigo);border-color:var(--indigo);color:#fff}
-.m-btn.back{width:48px;height:48px;font-size:22px;color:var(--indigo);border-color:var(--indigo)}
 .m-btn:disabled{opacity:.35;cursor:default}
-.m-done{position:absolute;inset:12px 12px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;font-size:15px;line-height:1.5}
+
+/* ---- match mode: one listing at a time ----
+   Phone: the photo fills the top, a white sheet below holds the facts, one bar of buttons at the bottom.
+   Wide screens: photo pane on the left, details pane on the right with the buttons. */
+.match{position:fixed;inset:0;z-index:20;background:#fff;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+.match[hidden]{display:none}
+.m-top{position:absolute;left:0;right:0;top:0;z-index:4;height:84px;padding:12px 8px 0 16px;display:flex;align-items:flex-start;gap:12px;background:linear-gradient(rgba(28,27,26,.5),rgba(28,27,26,0));color:#fff;pointer-events:none}
+.m-top > *{pointer-events:auto}
+.m-top .t{display:none;font-family:var(--display);font-size:18px;font-weight:700}
+.m-prog{flex:1;height:4px;margin-top:8px;border-radius:2px;background:rgba(255,255,255,.35);overflow:hidden}
+.m-prog i{display:block;height:100%;border-radius:2px;background:#fff;transition:width .2s}
+.m-top .c{font-size:13px;font-weight:600;line-height:20px;white-space:nowrap}
+.m-close{width:40px;height:40px;margin-top:-10px;border:0;border-radius:50%;background:rgba(28,27,26,.35);color:#fff;font-size:24px;line-height:1;display:flex;align-items:center;justify-content:center;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.m-deck{flex:1;min-height:0;position:relative;width:100%}
+.m-card{position:absolute;inset:0;background:#fff;display:flex;flex-direction:column;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.m-card.dragging{box-shadow:0 10px 40px rgba(28,27,26,.25)}
+.m-photo{position:relative;flex:1;min-height:min(42vh, 360px);overflow:hidden;background:#DCD6CB}
+.m-photo img{position:relative;width:100%;height:100%;object-fit:contain;display:block;-webkit-user-drag:none}
+.m-photo img.bg{position:absolute;inset:-20px;width:calc(100% + 40px);height:calc(100% + 40px);object-fit:cover;filter:blur(18px) brightness(.92);opacity:.85}
+.m-photo .noimg{height:100%}
+.m-photo .badge{top:60px;left:16px}
+.m-photo .swipe-stamp{top:96px}
+.m-tap{position:absolute;top:0;bottom:0;width:35%;border:0;background:none;padding:0}
+.m-tap.prev{left:0}.m-tap.next{right:0}
+.m-arrow{display:none;position:absolute;top:50%;margin-top:-22px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.92);color:var(--ink);font-size:22px;line-height:1;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(28,27,26,.15)}
+.m-arrow.prev{left:24px}.m-arrow.next{right:24px}
+.m-thumbs{position:absolute;left:16px;right:16px;bottom:34px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.m-thumbs::-webkit-scrollbar{display:none}
+.m-thumbs button{flex:none;width:44px;height:44px;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;background:#DCD6CB;opacity:.8}
+.m-thumbs button[aria-current="true"]{border-color:#fff;opacity:1}
+.m-thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.m-sheet{position:relative;flex:none;max-height:58%;margin-top:-24px;padding:22px 20px 16px;background:#fff;border-radius:24px 24px 0 0;box-shadow:0 -6px 20px rgba(28,27,26,.08);display:flex;flex-direction:column;gap:10px;overflow-y:auto;touch-action:pan-y}
+.m-sheet::before{content:"";position:absolute;left:50%;top:8px;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--chip-line)}
+.m-sheet h2{font-family:var(--display);font-size:21px;line-height:1.3;font-weight:700}
+.m-sheet .price{font-family:Inter,system-ui,sans-serif;font-size:28px}
+.m-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.m-tiles div{background:var(--paper);border-radius:12px;padding:10px 12px;min-width:0}
+.m-tiles span{display:block;font-size:11px;font-weight:500;color:var(--muted)}
+.m-tiles b{display:block;margin-top:3px;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-tiles b.warn{color:var(--mustard)}
+@media (max-width: 380px){ .m-tiles b{font-size:14px} .m-tiles div{padding:10px} }
+@media (max-height: 700px) and (max-width: 899px){ .m-sheet .m-sum{display:none} }
+.m-sheet .note{line-height:1.45}
+.m-sheet .facts{display:none}
+.m-sheet .open{height:auto;justify-content:flex-start;font-size:14px;padding:2px 0}
+.m-btns{flex:none;display:flex;align-items:center;gap:12px;padding:12px 20px 16px;background:#fff}
+.m-btns .m-btn{flex:none;width:56px;height:56px;border-radius:50%;border:1.5px solid var(--chip-line);background:#fff;font-size:24px;line-height:1;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+.m-btns .m-btn.no{color:var(--seal)}
+.m-btns .m-btn.back{color:var(--muted);font-size:22px}
+.m-btns .m-btn.like{flex:1;width:auto;border-radius:28px;gap:8px;border-color:var(--indigo);background:var(--indigo);color:#fff;font-size:16px;font-weight:600}
+.m-btns .m-btn.like b{font-size:20px;font-weight:400}
+.m-btns .m-btn.pass-wide{display:none}
+.m-btns .m-btn:disabled{opacity:.35;cursor:default}
+.m-done{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;font-size:15px;line-height:1.5;background:var(--paper)}
 .m-done h2{font-family:var(--display);font-size:24px}
-.m-keys{font-size:12px;color:var(--muted);text-align:center;padding-bottom:10px;display:none}
-@media (hover: hover) and (pointer: fine){ .m-keys{display:block} }
-@media (min-width: 900px){ .m-deck{max-width:min(820px, 92vw)} .m-card, .m-done{inset:16px 16px 0} }
+.match.done .m-top{background:none;color:var(--ink)}
+.match.done .m-prog{background:var(--line)}
+.match.done .m-prog i{background:var(--indigo)}
+.m-keys{display:none}
+@media (hover: hover) and (pointer: fine){
+  .m-btns .m-btn:not(:disabled):hover{border-color:var(--indigo)}
+  .m-btns .m-btn.like:not(:disabled):hover{background:var(--indigo-dark);border-color:var(--indigo-dark)}
+}
+@media (min-width: 900px){
+  .match{--pane:min(480px, 38vw)}
+  .m-top{left:auto;width:var(--pane);height:auto;padding:20px 24px 0 40px;flex-wrap:wrap;align-items:center;background:#fff;color:var(--ink);border-left:1px solid var(--line)}
+  .m-top .t{display:block;flex:1}
+  .m-top .c{color:var(--muted);order:1}
+  .m-close{order:2;margin-top:0;background:none;color:var(--ink)}
+  .m-prog{order:3;flex-basis:100%;margin:12px 16px 0 0;background:var(--line)}
+  .m-prog i{background:var(--indigo)}
+  .m-card{flex-direction:row}
+  .m-photo{min-height:0;background:#E9E6DF}
+  .m-photo .badge{top:24px;left:24px}
+  .m-photo .swipe-stamp{top:72px}
+  .m-tap{display:none}
+  .m-arrow{display:flex}
+  .m-thumbs{left:0;right:0;bottom:24px;justify-content:center;gap:10px}
+  .m-thumbs button{width:72px;height:72px;border-width:3px;border-radius:10px;opacity:.7}
+  .m-thumbs button[aria-current="true"]{border-color:var(--indigo)}
+  .m-sheet{width:var(--pane);max-height:none;margin:0;padding:112px 40px 140px;border-radius:0;box-shadow:none;border-left:1px solid var(--line);gap:14px}
+  .m-sheet::before{display:none}
+  .m-sheet h2{font-size:30px;line-height:1.25}
+  .m-sheet .price{font-size:40px}
+  .m-tiles{display:none}
+  .m-sheet .facts{display:flex;gap:0;margin-top:8px;font-size:15px}
+  .m-sheet .facts div{padding:14px 0;border-top:1px solid var(--line)}
+  .m-sheet .facts span:first-child{width:110px}
+  .m-sheet .note.m-sum{display:none}
+  .m-sheet .open{font-size:15px}
+  .m-btns{position:absolute;right:0;bottom:0;width:var(--pane);padding:20px 40px 0;flex-wrap:wrap;background:#fff;border-left:1px solid var(--line);z-index:3}
+  .m-btns .m-btn{width:60px;height:60px}
+  .m-btns .m-btn.no{display:none}
+  .m-btns .m-btn.pass-wide{display:flex;flex:1;width:auto;border-radius:30px;gap:8px;font-size:16px;font-weight:600;color:var(--ink)}
+  .m-btns .m-btn.pass-wide b{color:var(--seal);font-size:20px;font-weight:400}
+  .m-btns .m-btn.like{flex:1.3}
+  .m-keys{display:block;flex-basis:100%;font-size:12px;color:var(--muted);padding:14px 0 18px}
+  .m-done{right:var(--pane)}
+}
 @media (prefers-reduced-motion: reduce){ article, .m-card{transition:none !important} }
 </style>
 </head>
@@ -591,25 +658,42 @@ const match = {
   cardHtml(l, under) {
     const imgs = (l.images || []).map(safeUrl).filter(Boolean);
     const n = under ? 0 : Math.min(this.photo, Math.max(0, imgs.length - 1));
+    const srcName = esc(SRC[l.source] || l.source);
     // The whole photo, never cropped, over a blurred copy that fills the spare space
     const photo = imgs.length ? `<img class="bg" src="${esc(imgs[n])}" alt="" aria-hidden="true" draggable="false"><img src="${esc(imgs[n])}" alt="${esc(l.title)}" draggable="false">` : `<div class="noimg">No photo</div>`;
-    const bars = imgs.length > 1 ? `<div class="m-bars">${imgs.map((_, i) => `<i class="${i === n ? "on" : ""}"></i>`).join("")}</div>` : "";
-    const taps = !under && imgs.length > 1 ? `<button class="m-tap prev" data-photo="-1" aria-label="Previous photo"></button><button class="m-tap next" data-photo="1" aria-label="Next photo"></button>` : "";
+    const many = !under && imgs.length > 1;
+    const taps = many ? `<button class="m-tap prev" data-photo="-1" aria-label="Previous photo"></button><button class="m-tap next" data-photo="1" aria-label="Next photo"></button>
+        <button class="m-arrow prev" data-photo="-1" aria-label="Previous photo">‹</button><button class="m-arrow next" data-photo="1" aria-label="Next photo">›</button>` : "";
+    const thumbs = many ? `<div class="m-thumbs">${imgs.map((u, i) => `<button data-photo-at="${i}" aria-label="Photo ${i + 1} of ${imgs.length}" aria-current="${i === n}"><img src="${esc(u)}" alt="" draggable="false" loading="lazy"></button>`).join("")}</div>` : "";
     const tags = [];
     if (l.retail && l.retail.saving) tags.push(`<span class="tag good">Save £${l.retail.saving} · ${l.retail.saving_pct}%</span>`);
     if (l.price_drop_from) tags.push(`<span class="tag heads">Price dropped £${Math.round(l.price_drop_from - l.price)}</span>`);
-    const where = [l.location_text || l.area || "", l.distance_km != null ? `${Math.round(l.distance_km)} km` : ""].filter(Boolean).join(" · ");
-    const cond = (l.condition_issues || []).length ? `<span class="warn">${esc(l.condition_issues.join(", "))}</span>` : esc(l.condition_label || "No issues mentioned");
+    const place = l.location_text || l.area || "";
+    const km = l.distance_km != null ? `${Math.round(l.distance_km)} km` : "";
+    const where = [place, km].filter(Boolean).join(" · ");
+    const issues = l.condition_issues || [];
+    const issueText = issues.join(", ").replace(/^./, (c) => c.toUpperCase());
+    const cond = issues.length ? `<span class="warn">${esc(issueText)}</span>` : `<span>${esc(l.condition_label || "No issues mentioned")}</span>`;
+    const width = /W\s*(\d+)/i.exec(l.dims || "");
+    const tiles = `<div class="m-tiles">
+        <div><span>Collect</span><b>${esc(km || place || "Not stated")}</b></div>
+        <div><span>${width ? "Width" : "Size"}</span><b>${esc(width ? `${width[1]} cm` : l.dims || "Not stated")}</b></div>
+        <div><span>Condition</span>${issues.length ? `<b class="warn">${issues.length} issue${issues.length > 1 ? "s" : ""}</b>` : `<b>No issues</b>`}</div></div>`;
+    const summary = [issues.length ? `${issueText}, mentioned by the seller.` : "", place ? `Collect from ${place}.` : ""].filter(Boolean).join(" ");
+    const rl = retailLine(l);
     return `<div class="m-card${under ? " under" : ""}" ${under ? 'aria-hidden="true"' : `data-swipe data-id="${esc(l.id)}"`}>
-      <div class="m-photo">${photo}${bars}${taps}<span class="badge">${esc(SRC[l.source] || l.source)}</span>
+      <div class="m-photo">${photo}${taps}${thumbs}<span class="badge">${srcName}</span>
         <span class="swipe-stamp l" aria-hidden="true">NOPE</span><span class="swipe-stamp r" aria-hidden="true">LIKE ★</span></div>
-      <div class="m-info"><h2>${esc(l.title)}</h2>
+      <div class="m-sheet"><h2>${esc(l.title)}</h2>
         <div class="price-row"><span class="price">${gbp(l.price)}</span>${tags.join("")}</div>
         ${tasteTags(l)}
+        ${tiles}
+        ${summary ? `<div class="note m-sum">${esc(summary)}</div>` : ""}
         <div class="facts"><div><span>Collect</span><span>${esc(where || "Not stated")}</span></div>
           <div><span>Size</span><span>${esc(l.dims || "Not stated")}</span></div>
-          <div><span>Condition</span><span>${cond}</span></div></div>
-        ${!under && safeUrl(l.url) ? `<a class="open" href="${esc(l.url)}" target="_blank" rel="noopener">Open listing on ${esc(SRC[l.source] || l.source)}</a>` : ""}
+          <div><span>Condition</span>${cond}</div>
+          ${rl ? `<div><span>New price</span><span>${rl}</span></div>` : ""}</div>
+        ${!under && safeUrl(l.url) ? `<a class="open" href="${esc(l.url)}" target="_blank" rel="noopener">Open listing on ${srcName} ↗</a>` : ""}
       </div></div>`;
   },
   draw() {
@@ -619,16 +703,20 @@ const match = {
       ? (next ? this.cardHtml(next, true) : "") + this.cardHtml(l, false)
       : `<div class="m-done"><h2>All caught up</h2><div>${total ? `You've been through all ${total} find${total > 1 ? "s" : ""}.` : "There's nothing new to go through right now."}<br>Your shortlist keeps the ones you liked.</div>
           <button class="btn" style="flex:none;padding:0 24px" data-mclose>Back to the list</button></div>`;
-    $("#match").innerHTML = `<div class="m-top"><span class="t">Match mode</span>
+    const pct = total ? Math.round((l ? this.pos : total) / total * 100) : 100;
+    $("#match").classList.toggle("done", !l);
+    $("#match").innerHTML = `<div class="m-deck">${deck}</div>
+      <div class="m-top"><span class="t">Match mode</span>
+        <span class="m-prog" aria-hidden="true"><i style="width:${Math.max(pct, l ? 4 : 0)}%"></i></span>
         <span class="c">${l ? `${at} of ${total}` : ""}</span>
         <button class="m-close" data-mclose aria-label="Close match mode">×</button></div>
-      <div class="m-deck">${deck}</div>
       <div class="m-btns">
         <button class="m-btn back" data-mundo aria-label="Undo" ${undoStack.length ? "" : "disabled"}>↺</button>
-        <button class="m-btn no" data-mswipe="-1" aria-label="Dismiss" ${l ? "" : "disabled"}>✕</button>
-        <button class="m-btn yes" data-mswipe="1" aria-label="Shortlist" ${l ? "" : "disabled"}>★</button>
-      </div>
-      <div class="m-keys">Keys: ← dismiss · → shortlist · Backspace undo · Space next photo · Esc close</div>`;
+        <button class="m-btn no" data-mswipe="-1" aria-label="Pass" ${l ? "" : "disabled"}>✕</button>
+        <button class="m-btn pass-wide" data-mswipe="-1" aria-label="Pass" ${l ? "" : "disabled"}><b>✕</b>Pass</button>
+        <button class="m-btn like" data-mswipe="1" aria-label="Like: add to shortlist" ${l ? "" : "disabled"}><b>★</b>Like</button>
+        <div class="m-keys">Keys: ← pass · → like · Space next photo · Backspace undo · Esc close</div>
+      </div>`;
   },
   swipe(dir) {
     const el = $("#match .m-card:not(.under)");
@@ -649,6 +737,7 @@ document.addEventListener("click", (e) => {
   else if (e.target.closest("[data-mundo]")) undo();
   else if (e.target.closest("[data-mswipe]")) match.swipe(Number(e.target.closest("[data-mswipe]").dataset.mswipe));
   else if (e.target.closest("[data-photo]")) match.step(Number(e.target.closest("[data-photo]").dataset.photo));
+  else if (e.target.closest("[data-photo-at]")) { match.photo = Number(e.target.closest("[data-photo-at]").dataset.photoAt); match.draw(); }
   else return;
   e.stopPropagation();
 }, true);
