@@ -54,7 +54,7 @@ class EbayAdapter:
             f"pickupPostalCode:{area.postcode.replace(' ', '')}",
             f"pickupRadius:{int(area.radius_km)}",
             "pickupRadiusUnit:km",
-        ])
+        ] + ([f"price:[..{int(product.max_price)}]", "priceCurrency:GBP"] if product.max_price else []))
         params = {"q": query, "filter": filters, "limit": "100", "sort": "newlyListed"}
         if offset:
             params["offset"] = str(offset)

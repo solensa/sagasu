@@ -262,9 +262,18 @@ async function handle(req, env) {
       const body = await req.json();
       const name = String(body.name || "").trim().slice(0, 60);
       if (!name) return json({ error: "name needed" }, 400);
-      const data = kind === "products"
-        ? { prefer: (body.prefer || []).map((s) => String(s).slice(0, 40)).slice(0, 12) }
-        : { radius_km: Math.max(1, Math.min(100, Number(body.radius_km) || 30)) };
+      const old = await env.DB.prepare("SELECT data, removed FROM searches WHERE kind=? AND name=?").bind(kind, name).first();
+      const data = old && !old.removed ? JSON.parse(old.data || "{}") : {};
+      if (kind === "products") {
+        // Only the fields sent change, so setting a price limit keeps the product's other settings
+        if (Array.isArray(body.prefer)) data.prefer = body.prefer.map((s) => String(s).slice(0, 40)).slice(0, 12);
+        if ("max_price" in body) {
+          const mp = Number(body.max_price);
+          data.max_price = mp > 0 ? Math.min(Math.round(mp), 100000) : null;
+        }
+      } else {
+        data.radius_km = Math.max(1, Math.min(100, Number(body.radius_km) || 30));
+      }
       await env.DB.prepare(`INSERT INTO searches(kind, name, data, removed, updated_at) VALUES (?1, ?2, ?3, 0, ?4)
         ON CONFLICT(kind, name) DO UPDATE SET data=?3, removed=0, updated_at=?4`).bind(kind, name, JSON.stringify(data), now).run();
     } else if (req.method === "DELETE" && sm[2]) {

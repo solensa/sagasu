@@ -260,3 +260,30 @@ def test_browser_site_skipped_when_it_stops_returning_results():
     collect(cfg, [ad], stats)
     assert ad.calls == 7 and getattr(ad, "gone", False)
     assert "robot" in stats.errors["gumtree"]
+
+
+def test_report_gives_each_site_a_share():
+    from types import SimpleNamespace
+    from sagasu.pipeline import pick_for_report
+    cfg = SimpleNamespace(areas=[SimpleNamespace(name="London")])
+    ranked = [Listing(source="ebay", source_id=f"e{i}", title="x", url="u", price=10, area="London") for i in range(60)]
+    ranked += [Listing(source="facebook", source_id=f"f{i}", title="x", url="u", price=10, area="London") for i in range(10)]
+    out = pick_for_report(ranked, cfg, 30)
+    assert len(out) == 30 and sum(l.source == "facebook" for l in out) >= 5
+
+
+def test_price_limit_from_phone_and_filter():
+    from sagasu.config import merge_remote
+    from sagasu.pipeline import match_and_place
+    cfg = config_mod.load(ROOT / "config.yaml")
+    name = cfg.products[0].name
+    cfg = merge_remote(cfg, {"products": [{"name": name, "max_price": 50}]})
+    p = next(p for p in cfg.products if p.name == name)
+    assert p.max_price == 50 and p.prefer   # other settings kept
+    term = p.must[0]
+    cheap = Listing(source="ebay", source_id="c", title=f"oak {term}", url="u", price=40, lat=cfg.areas[0].lat, lon=cfg.areas[0].lon)
+    dear = Listing(source="ebay", source_id="d", title=f"oak {term}", url="u", price=90, lat=cfg.areas[0].lat, lon=cfg.areas[0].lon)
+    kept, _ = match_and_place(cfg, [cheap, dear], None)
+    assert [l.source_id for l in kept] == ["c"]
+    cfg = merge_remote(cfg, {"products": [{"name": name, "max_price": None}]})
+    assert next(p for p in cfg.products if p.name == name).max_price is None

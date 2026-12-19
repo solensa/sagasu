@@ -26,6 +26,14 @@ class Product:
     must: list[str]
     prefer: list[str] = field(default_factory=list)
     exclude: list[str] = field(default_factory=list)
+    max_price: float | None = None   # listings above this (GBP) are left out
+
+
+def _price(v: Any) -> float | None:
+    try:
+        return float(v) if v not in (None, "", 0) else None
+    except (TypeError, ValueError):
+        return None
 
 
 @dataclass
@@ -63,7 +71,8 @@ def product_from_dict(d: dict[str, Any]) -> Product:
     queries = d.get("queries") or [name]
     must = d.get("must") or [q for q in queries]
     return Product(name=name, queries=list(queries), must=list(must),
-                   prefer=list(d.get("prefer") or []), exclude=list(d.get("exclude") or []))
+                   prefer=list(d.get("prefer") or []), exclude=list(d.get("exclude") or []),
+                   max_price=_price(d.get("max_price")))
 
 
 def area_from_dict(d: dict[str, Any]) -> Area:
@@ -88,7 +97,7 @@ def from_raw(raw: dict[str, Any]) -> Config:
 def merge_remote(cfg: Config, remote: dict[str, Any] | None) -> Config:
     """Apply searches added or removed on the phone.
 
-    remote = {"products": [{name, queries?, prefer?, removed?}], "areas": [{name, radius_km?, removed?}]}
+    remote = {"products": [{name, queries?, prefer?, max_price?, removed?}], "areas": [{name, radius_km?, removed?}]}
     A remote entry with removed=true drops the item of that name; any other entry
     adds it if missing, or overrides the fields it carries.
     """
@@ -103,6 +112,8 @@ def merge_remote(cfg: Config, remote: dict[str, Any] | None) -> Config:
             p = products[key]
             if rp.get("prefer") is not None:
                 p.prefer = list(rp["prefer"])
+            if "max_price" in rp:
+                p.max_price = _price(rp["max_price"])
             if rp.get("queries"):
                 p.queries = list(rp["queries"])
                 p.must = list(rp.get("must") or rp["queries"])

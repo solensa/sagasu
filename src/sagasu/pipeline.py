@@ -159,11 +159,19 @@ def match_and_place(cfg: Config, raw: list[Listing], geocoder: Geocoder | None) 
     """Keyword match (title first; descriptions come later for survivors), then distance."""
     # Match on keywords (title first; descriptions come later for survivors)
     candidates: list[Listing] = []
+    price_limits = {p.name: p.max_price for p in cfg.products if p.max_price}
+    over_limit = 0
     for l in raw:
         m = matcher.best_product(l, cfg, hint=l.product)
         if m:
             l.product, l.score = m
+            limit = price_limits.get(l.product)
+            if limit and l.price is not None and l.price > limit:
+                over_limit += 1
+                continue
             candidates.append(l)
+    if over_limit:
+        log.info("left out %d listings above your price limits", over_limit)
 
     # 3. Distance: geocode the town or postcode, keep only listings inside an area's radius
     kept: list[Listing] = []
@@ -339,14 +347,27 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
 
 
 def pick_for_report(ranked: list[Listing], cfg: Config, limit: int) -> list[Listing]:
-    """Best listings first, but give every area a fair share so one busy area can't crowd the others out."""
+    """Best listings first, but give every area and every site a fair share, so one busy area or a site
+    that returns lots (eBay) can't crowd the others out."""
     if len(ranked) <= limit or not cfg.areas:
         return ranked[:limit]
-    share = max(1, limit // (2 * len(cfg.areas)))
     picked: list[Listing] = []
+    ids: set[str] = set()
+
+    def reserve(group: list[Listing], n: int) -> None:
+        for l in group:
+            if n <= 0 or len(picked) >= limit:
+                return
+            if l.id not in ids:
+                picked.append(l)
+                ids.add(l.id)
+                n -= 1
+
+    sources = list(dict.fromkeys(l.source for l in ranked))
+    for src in sources:
+        reserve([l for l in ranked if l.source == src], max(1, limit // (3 * len(sources))))
     for area in cfg.areas:
-        picked += [l for l in ranked if l.area == area.name][:share]
-    ids = {l.id for l in picked}
+        reserve([l for l in ranked if l.area == area.name], max(1, limit // (3 * len(cfg.areas))))
     picked += [l for l in ranked if l.id not in ids][: limit - len(picked)]
     order = {l.id: i for i, l in enumerate(ranked)}
     return sorted(picked, key=lambda l: order[l.id])
@@ -394,7 +415,8 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
         "shortlist": [card(l, "shortlisted") for l in shortlisted] + [card(l, "sold") for l in sold],
         "taste": dict(taste.summary(), photos=photos_mod.stats_for(photos)),
         "searches": {
-            "products": [{"name": p.name, "prefer": p.prefer, "queries": p.queries} for p in cfg.products],
+            "products": [{"name": p.name, "prefer": p.prefer, "queries": p.queries, "max_price": p.max_price}
+                         for p in cfg.products],
             "areas": [{"name": a.name, "radius_km": a.radius_km} for a in cfg.areas],
         },
     }
