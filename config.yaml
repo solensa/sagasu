@@ -40,14 +40,21 @@ areas:
     facebook: "107847249250173"   # Cambridge, from the Marketplace address bar
     gumtree: Cambridge
 
-# Each product is searched with every query, in every area, on every marketplace.
+# Each product is searched with its queries in every area, on every marketplace.
 # A listing must contain at least one "must" term (in title or description).
 # "prefer" terms raise it up the report; "exclude" terms drop it.
+# Everything else is set per product on the phone's Searches screen (tap a product), which wins over this file:
+#   min_price / max_price, condition (any | good | like_new): put into each site's own search where it can filter
+#   max_height, min_width, max_width (cm): checked from the ad
+#   want_/avoid_ material, style, brand: up to 3 wanted words get their own search ("oak ladder shelf");
+#   avoid words hide ads that mention them. Swipe suggestions show after 20 swipes for a product.
 products:
   - name: Ladder shelf
     queries: ["ladder shelf", "ladder bookcase", "3 tier shelf"]
     must: ["ladder", "3 tier", "three tier", "3-tier", "leaning shelf"]
     prefer: ["oak", "mid century", "mid-century", "midcentury", "teak", "solid wood", "small", "3 tier", "three tier"]
+    want_material: ["oak"]
+    want_style: ["mid-century"]
     exclude: ["plant stand", "towel", "step ladder", "loft ladder", "kids", "plastic", "metal ladder", "aluminium"]
   - name: MUJI
     queries: ["muji"]
@@ -58,6 +65,8 @@ products:
     queries: ["tall shoe rack", "shoe rack oak", "shoe cabinet"]
     must: ["shoe"]
     prefer: ["tall", "oak", "mid century", "mid-century", "teak", "tier", "solid wood"]
+    want_material: ["oak"]
+    want_style: ["mid-century"]
     exclude: ["shoes size", "trainers", "boots size", "plastic", "fabric shoe"]
   - name: Console table
     queries: ["mid century console table", "console table teak", "hall table mid century"]

@@ -105,3 +105,65 @@ def seller_stated_price(text: str) -> float | None:
     if not m:
         return None
     return float(m.group(1) or m.group(2))
+
+
+# ---- size and condition, as numbers and grades the per-product settings can check ----
+
+_TO_CM = {"cm": 1.0, "mm": 0.1, "in": 2.54, "inch": 2.54, "inches": 2.54, '"': 2.54, "”": 2.54, "m": 100.0}
+_LABELLED_CM = re.compile(
+    r"\b(height|width|depth|length|h|w|d|l)(?![a-z])\s*[:=\-]?\s*(\d{1,4}(?:\.\d)?)\s*(cm|mm|inches|inch|\"|”|m)?(?![a-z])", re.I)
+_LETTERED_GROUP = re.compile(r"\b[HWDL]\s*:?\s*\d{1,4}(?:\.\d)?(?:\s*(?:cm|mm))?\s*(?:[x×*,/]|\s)\s*[HWDL]\s*:?\s*\d", re.I)
+
+
+def size_cm(text: str) -> dict[str, float]:
+    """Height, width and depth in cm, only where the ad says which is which (H 120, width: 40cm...).
+
+    Unlabelled "120 x 40 x 30" is left out: sellers put the numbers in any order."""
+    out: dict[str, float] = {}
+    lettered = bool(_LETTERED_GROUP.search(text))
+    for m in _LABELLED_CM.finditer(text):
+        key = m.group(1)[0].upper()
+        unit = (m.group(3) or "").lower()
+        if not unit:
+            # A bare "H 120" counts only inside an "H120 x W40" group, or when another value nearby has a unit
+            tail = text[m.end():m.end() + 40]
+            u = re.search(r"(?<![a-z])(cm|mm|inches|inch)(?![a-z])", tail, re.I)
+            if not (lettered and u):
+                continue
+            unit = u.group(1).lower()
+        v = float(m.group(2)) * _TO_CM.get(unit, 1.0)
+        if key not in out and 5 <= v <= 400:
+            out[key] = round(v, 1)
+    return out
+
+
+LIKE_NEW = re.compile(r"\b(like new|as new|brand new|unused|never used|barely used|hardly used|mint|immaculate|pristine|"
+                      r"excellent condition|perfect condition|flawless|new condition|new with tags|still boxed|in box)\b", re.I)
+SERIOUS = {"broken part", "missing part", "cracks", "needs TLC", "woodworm", "needs upcycling", "project piece",
+           "veneer lifting", "peeling", "damage", "wobbly"}
+
+
+def condition_grade(text: str, label: str = "", issues: list[str] | None = None) -> str:
+    """like_new, good, fair or "" (unknown), from the site's own condition field and the ad's words."""
+    issues = condition_issues(text) if issues is None else issues
+    lab = (label or "").lower()
+    if issues:
+        return "fair" if any(i in SERIOUS for i in issues) or "fair" in lab else "good"
+    if "fair" in lab or "for parts" in lab:
+        return "fair"
+    if "like new" in lab or lab.startswith("new") or "new other" in lab or LIKE_NEW.search(text):
+        return "like_new"
+    if "good" in lab or "used" in lab:
+        return "good"
+    return ""
+
+
+def fits_condition(want: str, grade: str) -> bool | None:
+    """True or False against the product's condition setting; None when the ad doesn't say."""
+    if want == "any":
+        return True
+    if not grade:
+        return None
+    if want == "like_new":
+        return grade == "like_new"
+    return grade in ("like_new", "good")

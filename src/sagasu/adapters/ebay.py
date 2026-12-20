@@ -13,6 +13,9 @@ from ..config import Area, Product
 from ..models import Listing
 
 API = "https://api.ebay.com"
+# eBay condition ids: 1000 new, 1500 new other, 2500 refurbished, 3000 used. "For parts" (7000) is left out.
+# eBay has no "used, like new" for furniture, so "like new" from a used seller is checked from the ad.
+CONDITIONS = {"like_new": "1000|1500|2500|3000", "good": "1000|1500|2500|3000"}
 SCOPE = "https://api.ebay.com/oauth/api_scope"
 
 
@@ -45,24 +48,54 @@ class EbayAdapter:
                 "Accept-Language": "en-GB"}
 
     # ---- search ---------------------------------------------------------
+    def filters(self, product: Product, area: Area) -> str:
+        f = ["deliveryOptions:{SELLER_ARRANGED_LOCAL_PICKUP}", "pickupCountry:GB",
+             f"pickupPostalCode:{area.postcode.replace(' ', '')}", f"pickupRadius:{int(area.radius_km)}",
+             "pickupRadiusUnit:km"]
+        if product.min_price or product.max_price:
+            lo = int(product.min_price) if product.min_price else ""
+            hi = int(product.max_price) if product.max_price else ""
+            f += [f"price:[{lo}..{hi}]", "priceCurrency:GBP"]
+        if product.condition in CONDITIONS:
+            f.append("conditionIds:{" + CONDITIONS[product.condition] + "}")
+        return ",".join(f)
+
     def search(self, product: Product, query: str, area: Area, offset: int = 0) -> list[Listing]:
         if not area.postcode:
             return []
-        filters = ",".join([
-            "deliveryOptions:{SELLER_ARRANGED_LOCAL_PICKUP}",
-            "pickupCountry:GB",
-            f"pickupPostalCode:{area.postcode.replace(' ', '')}",
-            f"pickupRadius:{int(area.radius_km)}",
-            "pickupRadiusUnit:km",
-        ] + ([f"price:[..{int(product.max_price)}]", "priceCurrency:GBP"] if product.max_price else []))
-        params = {"q": query, "filter": filters, "limit": "100", "sort": "newlyListed"}
+        params = {"q": query, "filter": self.filters(product, area), "limit": "100", "sort": "newlyListed"}
         if offset:
             params["offset"] = str(offset)
         if self.category_ids:
             params["category_ids"] = self.category_ids
         r = self.http.get("/buy/browse/v1/item_summary/search", params=params, headers=self._auth())
         r.raise_for_status()
-        return [self._from_summary(s) for s in r.json().get("itemSummaries", [])]
+        found = [self._from_summary(s) for s in r.json().get("itemSummaries", [])]
+        if not offset and query == product.queries[0]:
+            found += self.search_aspects(product, query, area)
+        return found
+
+    def search_aspects(self, product: Product, query: str, area: Area) -> list[Listing]:
+        """eBay's own Brand, Material and Style boxes, for wanted words: one search each, up to 3.
+
+        Sellers often leave these boxes empty, so this runs alongside the word searches, never instead."""
+        cat = (self.category_ids or "").split(",")[0]
+        if not cat:
+            return []
+        out: list[Listing] = []
+        picks = ([("Brand", w) for w in product.want_brand] + [("Material", w) for w in product.want_material]
+                 + [("Style", w) for w in product.want_style])[:3]
+        for aspect, word in picks:
+            value = word.strip().title().replace("|", " ").replace("}", "").replace("{", "")
+            params = {"q": query, "filter": self.filters(product, area), "limit": "50", "sort": "newlyListed",
+                      "category_ids": cat, "aspect_filter": f"categoryId:{cat},{aspect}:{{{value}}}"}
+            try:
+                r = self.http.get("/buy/browse/v1/item_summary/search", params=params, headers=self._auth())
+                if r.status_code == 200:
+                    out += [self._from_summary(s) for s in r.json().get("itemSummaries", [])]
+            except httpx.HTTPError:
+                pass
+        return out
 
     def search_more(self, product: Product, query: str, area: Area) -> list[Listing]:
         """The next 200 results, for when today's finds look like poor matches."""
