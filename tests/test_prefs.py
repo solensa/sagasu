@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def shelf(**settings):
     cfg = config_mod.load(ROOT / "config.yaml")
-    cfg = merge_remote(cfg, {"products": [dict(name="Ladder shelf", **settings)]})
+    blank = {k: [] for k in config_mod.WORD_FIELDS}       # start from no words, whatever config.yaml has
+    cfg = merge_remote(cfg, {"products": [dict(name="Ladder shelf", **{**blank, **settings})]})
     return cfg, cfg.product("Ladder shelf")
 
 
