@@ -265,11 +265,30 @@ async function handle(req, env) {
       const old = await env.DB.prepare("SELECT data, removed FROM searches WHERE kind=? AND name=?").bind(kind, name).first();
       const data = old && !old.removed ? JSON.parse(old.data || "{}") : {};
       if (kind === "products") {
-        // Only the fields sent change, so setting a price limit keeps the product's other settings
-        if (Array.isArray(body.prefer)) data.prefer = body.prefer.map((s) => String(s).slice(0, 40)).slice(0, 12);
-        if ("max_price" in body) {
-          const mp = Number(body.max_price);
-          data.max_price = mp > 0 ? Math.min(Math.round(mp), 100000) : null;
+        // Only the fields sent change, so one setting can be saved without touching the product's others
+        const words = (v) => (Array.isArray(v) ? v : String(v || "").split(","))
+          .map((s) => String(s).trim().replace(/\s+/g, " ").slice(0, 40)).filter(Boolean).slice(0, 12);
+        if ("prefer" in body) data.prefer = words(body.prefer);
+        for (const k of ["want_material", "avoid_material", "want_style", "avoid_style", "want_brand", "avoid_brand"]) {
+          if (k in body) data[k] = words(body[k]);
+        }
+        for (const k of ["min_price", "max_price", "max_height", "min_width", "max_width"]) {
+          if (k in body) {
+            const n = Number(body[k]);
+            data[k] = n > 0 ? Math.min(Math.round(n), 100000) : null;
+          }
+        }
+        if (["any", "good", "like_new"].includes(body.condition)) data.condition = body.condition;
+        if (body.areas && typeof body.areas === "object") {
+          const areas = {};
+          for (const [n, v] of Object.entries(body.areas).slice(0, 20)) {
+            const o = {};
+            if (v && v.off) o.off = true;
+            const r = Number(v && v.radius_km);
+            if (r > 0) o.radius_km = Math.max(1, Math.min(100, Math.round(r)));
+            areas[String(n).slice(0, 60)] = o;
+          }
+          data.areas = areas;
         }
       } else {
         data.radius_km = Math.max(1, Math.min(100, Number(body.radius_km) || 30));

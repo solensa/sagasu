@@ -113,7 +113,9 @@ body.matching .toast{top:68px;bottom:auto}
   header .brand-row{justify-content:flex-end;margin-bottom:-28px}
   h1{font-size:34px;padding-right:200px}
   main{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:20px;padding:20px 0;align-items:stretch}
-  main > .empty, main > .foot, main > .section, main > .banner, main > .stack{grid-column:1/-1}
+  main > .empty, main > .foot, main > .section, main > .banner, main > .stack, main > form.ps{grid-column:1/-1}
+  form.ps{max-width:640px;width:100%;margin:0 auto}
+  .ps .save{bottom:0}
   article{border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
   article .body{flex:1}
   article .actions{margin-top:auto}
@@ -151,8 +153,38 @@ article .swipe-stamp{top:40%}
 .actions.likes .m-btn{width:60px;height:60px;font-size:26px}
 .m-btn.yes[aria-pressed="false"]{background:#fff;color:var(--indigo)}
 .m-btn.yes[aria-pressed="true"]{background:var(--indigo);color:#fff}
-.taste{display:flex;gap:6px;flex-wrap:wrap}
-.taste .tag{font-size:12px;padding:4px 8px}
+/* Per-product settings page */
+.srch.link{cursor:pointer;color:inherit;text-decoration:none}
+.srch.link:hover .n{color:var(--indigo)}
+.srch .chev{flex:none;font-size:22px;color:var(--muted)}
+.srch .sugn{flex:none;font-size:12px;font-weight:600;padding:4px 8px;border-radius:4px;background:var(--matcha-bg);color:var(--matcha)}
+.back{font-size:15px;font-weight:600;text-decoration:none;align-self:flex-start;padding:6px 0}
+form.ps{display:flex;flex-direction:column;gap:10px}
+.ps .card{background:#fff;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.ps .h{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;display:flex;justify-content:space-between}
+.ps .h span{text-transform:none;letter-spacing:0;font-weight:500}
+.ps .row2{display:flex;gap:8px;align-items:center}
+.ps .row2 > label{flex:0 0 64px;font-size:14px;color:var(--muted)}
+.ps .fld{flex:1;display:flex;align-items:center;gap:6px;height:44px;border:1px solid var(--chip-line);border-radius:8px;padding:0 12px;background:#fff;min-width:0}
+.ps .fld:focus-within{border-color:var(--indigo);box-shadow:0 0 0 2px rgba(36,59,107,.15)}
+.ps .fld small{font-size:13px;color:var(--muted);flex:none}
+.ps .fld input{border:0;outline:0;flex:1;min-width:0;height:100%;font-size:16px;font-family:inherit;color:var(--ink);background:transparent}
+.ps .seg{display:flex;border:1px solid var(--indigo);border-radius:8px;overflow:hidden}
+.ps .seg label{flex:1;position:relative}
+.ps .seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.ps .seg span{display:flex;align-items:center;justify-content:center;height:44px;font-size:14px;font-weight:600;color:var(--indigo)}
+.ps .seg input:checked + span{background:var(--indigo);color:#fff}
+.ps .seg input:focus-visible + span{outline:2px solid var(--indigo-dark);outline-offset:-4px}
+.ps .area{display:flex;align-items:center;gap:10px;min-height:44px}
+.ps .area .an{flex:1;font-size:15px}
+.ps .area .fld{flex:0 0 132px}
+.ps .area input[type=checkbox]{width:22px;height:22px;accent-color:var(--indigo)}
+.ps .sug{background:var(--matcha-bg);color:var(--matcha);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.ps .sug b{font-size:15px}
+.ps .sug .s{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;line-height:1.35}
+.ps .sug button{flex:none;height:40px;padding:0 14px;border-radius:20px;border:1.5px solid var(--matcha);background:#fff;color:var(--matcha);font-weight:600;font-size:14px}
+.ps .save{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));padding:10px 16px;background:var(--paper)}
+.ps .save .btn{width:100%}
 .words{background:#fff;padding:4px 16px 14px;display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.4}
 .words .w{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .hint-row{display:flex;align-items:center;gap:12px;justify-content:space-between}
@@ -342,13 +374,6 @@ function retailLine(l) {
   return `${name} ${gbp(r.price)} new${where}${link}`;
 }
 
-// Words Sagasu has learned from your likes and nopes (worked out on the Mac each morning)
-function tasteTags(l) {
-  const t = l.taste;
-  if (!t || (!t.likes?.length && !t.avoids?.length)) return "";
-  return `<div class="taste">${t.likes?.length ? `<span class="tag good">You like: ${esc(t.likes.join(", "))}</span>` : ""}${t.avoids?.length ? `<span class="tag heads">You usually skip: ${esc(t.avoids.join(", "))}</span>` : ""}</div>`;
-}
-
 function card(l) {
   const imgs = (l.images || []).map(safeUrl).filter(Boolean);
   const strip = imgs.length
@@ -374,7 +399,6 @@ function card(l) {
       <h2>${esc(l.title)}</h2>
       <div class="price-row"><span class="price">${gbp(l.price)}</span>${tags.join("")}</div>
       ${rl ? `<div class="note">${rl}</div>` : ""}
-      ${tasteTags(l)}
       <div class="facts">
         <div><span>Collect</span><span>${esc(l.location_text || "Location not stated")}${dist}</span></div>
         <div><span>Size</span><span>${esc(l.dims || "Not stated")}</span></div>
@@ -435,48 +459,95 @@ function viewShortlist() {
   }).join("");
 }
 
-function tasteSection() {
-  const t = DATA.taste;
-  if (!t) return "";
-  const chips = (ws, cls) => ws.length ? `<div class="w">${ws.map((w) => `<span class="tag ${cls}">${esc(w)}</span>`).join("")}</div>` : "";
-  const body = !t.ready
-    ? `<div>Sagasu starts ranking finds once you've liked at least ${t.need} and noped at least ${t.need}. So far: ${t.liked} liked, ${t.dismissed} noped.</div>`
-    : `<div>From ${t.liked} likes and ${t.dismissed} nopes. Finds with these words now move up or down the list.</div>` +
-      (t.look_for.length ? `<div><b>Worth looking for</b>${chips(t.look_for, "good")}</div>` : "") +
-      (t.avoid.length ? `<div><b>Usually a nope</b>${chips(t.avoid, "heads")}</div>` : "") +
-      `<div class="note">To act on these, add a word as "nice to have" above.</div>`;
-  return `<div class="half"><div class="section">Learned from your swipes</div><div class="words">${body}</div></div>`;
+// One line saying what a product's settings ask for, for the Searches list
+function settingsLine(p) {
+  const bits = [];
+  if (p.min_price || p.max_price) bits.push(p.min_price && p.max_price ? `£${p.min_price}–£${p.max_price}` : p.max_price ? `up to £${p.max_price}` : `from £${p.min_price}`);
+  if (p.condition === "like_new") bits.push("like new"); else if (p.condition === "good") bits.push("good or better");
+  const want = [...(p.want_brand || []), ...(p.want_material || []), ...(p.want_style || [])];
+  if (want.length) bits.push(want.slice(0, 4).join(", "));
+  const avoid = [...(p.avoid_brand || []), ...(p.avoid_material || []), ...(p.avoid_style || [])];
+  if (avoid.length) bits.push("not " + avoid.slice(0, 3).join(", "));
+  return bits.join(" · ") || "Any price, condition and style";
 }
 
 function viewSearches() {
   const s = DATA.searches;
+  const sug = Object.fromEntries(Object.entries(DATA.suggestions || {}).map(([k, v]) => [k, v.filter((s) => !s.used)]));
   const note = LOCAL ? `<div class="banner heads" style="margin-top:12px">This is the offline copy. Changes here aren't saved; use the online report to edit searches.</div>` : "";
   return `<div class="stack">` + note + `<div class="half">` +
     `<div class="section">Looking for</div>` +
-    s.products.map((p) => `<div class="srch"><div class="info"><div class="n">${esc(p.name)}</div><div class="d">${esc((p.prefer || []).slice(0, 5).join(", ") || "Any style")}</div></div>
-      <label class="maxp"><span>Up to £</span><input type="number" min="1" step="1" inputmode="numeric" placeholder="any" value="${p.max_price ? esc(Math.round(p.max_price)) : ""}" data-maxprice="${esc(p.name)}" aria-label="Price limit for ${esc(p.name)}, in pounds"></label>
-      <button class="btn remove" data-remove="products" data-name="${esc(p.name)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`).join("") +
+    s.products.map((p) => `<a class="srch link" href="#product/${encodeURIComponent(p.name)}"><div class="info"><div class="n">${esc(p.name)}</div><div class="d">${esc(settingsLine(p))}</div></div>
+      ${(sug[p.name] || []).length ? `<span class="sugn">${sug[p.name].length} suggestion${sug[p.name].length > 1 ? "s" : ""}</span>` : ""}<span class="chev" aria-hidden="true">›</span></a>`).join("") +
     `<form class="add" data-add="products"><label for="np">Add something to look for</label>
       <input id="np" name="name" placeholder="e.g. Bedside table" required maxlength="60" autocomplete="off">
-      <label for="npp">Nice to have (optional, comma separated)</label>
-      <input id="npp" name="prefer" placeholder="e.g. oak, mid-century" maxlength="200" autocomplete="off">
-      <label for="npm">Price limit in £ (optional)</label>
-      <input id="npm" name="max_price" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 80" autocomplete="off">
-      <button class="btn" type="submit">Add</button></form></div>` + `<div class="half">` +
+      <button class="btn" type="submit">Add and set it up</button></form></div>` + `<div class="half">` +
     `<div class="section">Near</div>` +
     s.areas.map((a) => `<div class="srch"><div class="info"><div class="n">${esc(a.name)}</div><div class="d">Within ${esc(a.radius_km)} km</div></div>
       <button class="btn remove" data-remove="areas" data-name="${esc(a.name)}" aria-label="Remove ${esc(a.name)}">Remove</button></div>`).join("") +
     `<form class="add" data-add="areas"><div class="two"><div><label for="na">Town or postcode</label><input id="na" name="name" placeholder="e.g. Winchester" required maxlength="60" autocomplete="off"></div>
       <div style="flex:0 0 96px"><label for="nr">Radius km</label><input id="nr" name="radius_km" type="number" min="1" max="100" value="30" inputmode="numeric"></div></div>
       <button class="btn" type="submit">Add</button></form></div>` +
-    tasteSection() +
-    `<div class="foot">New searches start at the next morning run.</div></div>`;
+    `<div class="foot">Tap a product to set its price, condition, size, words and areas. Changes start at the next morning run.</div></div>`;
+}
+
+const currentProduct = () => {
+  const m = location.hash.match(/^#product\/(.+)$/);
+  if (!m) return null;
+  const name = decodeURIComponent(m[1]);
+  return DATA.searches.products.find((p) => p.name === name) || null;
+};
+
+function viewProduct(p) {
+  if (!p) return `<div class="empty">That search isn't there any more.<br><a href="#searches">Back to Searches</a></div>`;
+  const num = (k, v, ph, label) => `<input type="number" min="0" step="1" inputmode="numeric" name="${k}" value="${v ? esc(Math.round(v)) : ""}" placeholder="${ph}" aria-label="${label}">`;
+  const words = (k, id, ph) => `<input id="${id}" name="${k}" value="${esc((p[k] || []).join(", "))}" placeholder="${ph}" maxlength="300" autocomplete="off" autocapitalize="none">`;
+  const cond = p.condition || "any";
+  const seg = [["like_new", "Like new"], ["good", "Good or better"], ["any", "Any"]].map(([v, t]) =>
+    `<label><input type="radio" name="condition" value="${v}" ${cond === v ? "checked" : ""}><span>${t}</span></label>`).join("");
+  const wordCard = (title, kind, wantPh, avoidPh) => `<div class="card"><div class="h">${title}</div>
+    <div class="row2"><label for="w-${kind}">Want</label><div class="fld">${words("want_" + kind, "w-" + kind, wantPh)}</div></div>
+    <div class="row2"><label for="a-${kind}">Avoid</label><div class="fld">${words("avoid_" + kind, "a-" + kind, avoidPh)}</div></div></div>`;
+  const areas = DATA.searches.areas.map((a, i) => {
+    const o = (p.areas || {})[a.name] || {};
+    return `<div class="area"><input type="checkbox" id="ar${i}" data-area="${esc(a.name)}" ${o.off ? "" : "checked"}><label class="an" for="ar${i}">${esc(a.name)}</label>
+      <div class="fld"><small>within</small><input type="number" min="1" max="100" inputmode="numeric" data-radius="${esc(a.name)}" value="${esc(o.radius_km || a.radius_km)}" aria-label="Radius for ${esc(a.name)} in km"><small>km</small></div></div>`;
+  }).join("");
+  const sug = (DATA.suggestions || {})[p.name] || [];
+  const sugBox = sug.some((s) => !s.used) ? `<div class="sug"><b>Suggested from your swipes</b>${sug.map((s, i) => s.used ? "" :
+    `<div class="s"><span>${esc(s.text)}</span><button type="button" data-suggest="${i}">${esc(s.button)}</button></div>`).join("")}</div>` : "";
+  return `<form class="ps" data-product="${esc(p.name)}">${sugBox}
+    <div class="card"><div class="h">Price</div>
+      <div class="row2"><div class="fld"><small>Min £</small>${num("min_price", p.min_price, "any", "Minimum price in pounds")}</div><div class="fld"><small>Max £</small>${num("max_price", p.max_price, "any", "Maximum price in pounds")}</div></div>
+      <div class="note">Set in the Facebook, Gumtree and eBay searches</div></div>
+    <div class="card"><div class="h">Condition</div><div class="seg" role="radiogroup" aria-label="Condition">${seg}</div>
+      <div class="note">Facebook and eBay filter it. Gumtree, and "like new" on eBay, are checked from the ad.</div></div>
+    <div class="card"><div class="h">Size <span>checked from the ad</span></div>
+      <div class="row2"><label>Height</label><div class="fld"><small>up to</small>${num("max_height", p.max_height, "any", "Maximum height in cm")}<small>cm</small></div></div>
+      <div class="row2"><label>Width</label><div class="fld"><small>from</small>${num("min_width", p.min_width, "any", "Minimum width in cm")}</div><div class="fld"><small>to</small>${num("max_width", p.max_width, "any", "Maximum width in cm")}<small>cm</small></div></div>
+      <div class="note">Ads with no measurements still show, lower down</div></div>
+    ${wordCard("Material", "material", "e.g. oak, teak", "e.g. pine, MDF")}
+    ${wordCard("Style", "style", "e.g. mid-century", "e.g. shabby chic")}
+    ${wordCard("Favoured brands", "brand", "e.g. Ercol, MUJI", "e.g. IKEA")}
+    <div class="note" style="padding:0 16px">Separate words with commas. Up to 3 wanted words get their own search, alongside the plain one. Avoid words hide ads that mention them.</div>
+    <div class="card"><div class="h">Where</div>${areas || `<div class="note">Add an area on the Searches page first.</div>`}</div>
+    <div class="card"><button class="btn remove" type="button" data-remove="products" data-name="${esc(p.name)}" style="align-self:flex-start">Stop looking for ${esc(p.name)}</button></div>
+    <div class="save"><button class="btn" type="submit">Save · applies from tomorrow's search</button></div>
+  </form>`;
 }
 
 function render() {
-  const view = (location.hash.slice(1) || "today");
-  $("#hdr").innerHTML = header(view);
-  $("#main").innerHTML = view === "shortlist" ? viewShortlist() : view === "searches" ? viewSearches() : viewToday();
+  const prod = location.hash.startsWith("#product/");
+  const view = prod ? "searches" : (location.hash.slice(1) || "today");
+  if (prod) {
+    const p = currentProduct();
+    $("#hdr").innerHTML = header("searches").replace(/<h1>[\s\S]*$/, "") +
+      `<a class="back" href="#searches">‹ Searches</a><h1>${esc(p ? p.name : "Search")}</h1><div class="sub">What Sagasu searches for, on every site</div>`;
+    $("#main").innerHTML = viewProduct(p);
+  } else {
+    $("#hdr").innerHTML = header(view);
+    $("#main").innerHTML = view === "shortlist" ? viewShortlist() : view === "searches" ? viewSearches() : viewToday();
+  }
   const sl = shortlistItems().filter((l) => l.status !== "sold").length;
   const tabs = [["today", `Today ${DATA.today.filter((l) => statusOf(l) !== "dismissed").length}`], ["shortlist", `Shortlist ${sl}`], ["searches", "Searches"]];
   $("#tabs").innerHTML = `<a class="navbrand" href="#today" aria-label="Sagasu home"><span class="seal" aria-hidden="true">探</span><span class="word">sagasu</span></a>` + tabs.map(([k, t]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ""}>${esc(t)}</a>`).join("");
@@ -691,7 +762,6 @@ const match = {
         <span class="swipe-stamp l" aria-hidden="true">NOPE</span><span class="swipe-stamp r" aria-hidden="true">LIKE ★</span></div>
       <div class="m-sheet"><h2>${esc(l.title)}</h2>
         <div class="price-row"><span class="price">${gbp(l.price)}</span>${tags.join("")}</div>
-        ${tasteTags(l)}
         ${tiles}
         ${summary ? `<div class="note m-sum">${esc(summary)}</div>` : ""}
         <div class="facts"><div><span>Collect</span><span>${esc(where || "Not stated")}</span></div>
@@ -779,6 +849,7 @@ document.addEventListener("click", async (e) => {
     try {
       DATA.searches = await api(`/api/searches/${rm.dataset.remove}/${encodeURIComponent(rm.dataset.name)}`, { method: "DELETE" });
       if (state.product === rm.dataset.name) state.product = "All";
+      if (location.hash.startsWith("#product/")) location.hash = "#searches";
       if (state.area === rm.dataset.name) state.area = "All areas";
       toast(`Removed ${rm.dataset.name}`); render();
     } catch { rm.disabled = false; toast("Couldn't remove that. Try again."); }
@@ -792,28 +863,81 @@ document.addEventListener("submit", async (e) => {
   if (LOCAL) { toast("Open the online report to edit searches"); return; }
   const fd = Object.fromEntries(new FormData(f));
   const body = { name: fd.name.trim() };
-  if (f.dataset.add === "products") {
-    body.prefer = (fd.prefer || "").split(",").map((s) => s.trim()).filter(Boolean);
-    if (Number(fd.max_price) > 0) body.max_price = Number(fd.max_price);
-  }
-  else body.radius_km = Math.max(1, Math.min(100, Number(fd.radius_km) || 30));
+  if (f.dataset.add !== "products") body.radius_km = Math.max(1, Math.min(100, Number(fd.radius_km) || 30));
   try {
     DATA.searches = await api(`/api/searches/${f.dataset.add}`, { method: "POST", body: JSON.stringify(body) });
-    toast(`Added ${body.name}. Searching from tomorrow.`); render();
+    toast(`Added ${body.name}. Searching from tomorrow.`);
+    if (f.dataset.add === "products") location.hash = "#product/" + encodeURIComponent(body.name); else render();
   } catch { toast("Couldn't add that. Try again."); }
 });
 
-// Price limits save when the box loses focus or Enter is pressed
-document.addEventListener("change", async (e) => {
-  const inp = e.target.closest("[data-maxprice]");
-  if (!inp) return;
+// Per-product settings: Save sends every field on the page
+function productBody(f) {
+  const fd = new FormData(f);
+  const body = { name: f.dataset.product, condition: fd.get("condition") || "any", areas: {} };
+  for (const k of ["min_price", "max_price", "max_height", "min_width", "max_width"]) {
+    const n = Number(fd.get(k));
+    body[k] = n > 0 ? Math.round(n) : null;
+  }
+  for (const k of ["want_material", "avoid_material", "want_style", "avoid_style", "want_brand", "avoid_brand"]) {
+    body[k] = String(fd.get(k) || "").split(",").map((w) => w.trim()).filter(Boolean);
+  }
+  f.querySelectorAll("[data-area]").forEach((cb) => {
+    const name = cb.dataset.area;
+    const r = Number(f.querySelector(`[data-radius="${CSS.escape(name)}"]`)?.value);
+    const def = DATA.searches.areas.find((a) => a.name === name)?.radius_km;
+    const o = {};
+    if (!cb.checked) o.off = true;
+    if (r > 0 && r !== Number(def)) o.radius_km = Math.round(r);
+    body.areas[name] = o;
+  });
+  return body;
+}
+
+async function saveProduct(f, msg) {
   if (LOCAL) { toast("Open the online report to edit searches"); return; }
-  const v = Number(inp.value);
-  const max_price = v > 0 ? Math.round(v) : null;
+  const btn = f.querySelector("button[type=submit]");
+  const body = productBody(f);
+  if (body.min_price && body.max_price && body.min_price > body.max_price) { toast("Min price is above max price"); return; }
+  btn.disabled = true;
   try {
-    DATA.searches = await api(`/api/searches/products`, { method: "POST", body: JSON.stringify({ name: inp.dataset.maxprice, max_price }) });
-    toast(max_price ? `${inp.dataset.maxprice}: up to £${max_price}, from tomorrow` : `${inp.dataset.maxprice}: any price, from tomorrow`);
+    DATA.searches = await api(`/api/searches/products`, { method: "POST", body: JSON.stringify(body) });
+    toast(msg || `Saved. ${body.name} searches change from tomorrow.`);
   } catch { toast("Couldn't save that. Try again."); }
+  finally { btn.disabled = false; }
+}
+
+document.addEventListener("submit", (e) => {
+  const f = e.target.closest("form[data-product]");
+  if (!f) return;
+  e.preventDefault();
+  saveProduct(f);
+});
+
+// A suggestion fills in its box (a word is added to the list) and saves straight away
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-suggest]");
+  if (!b) return;
+  const f = b.closest("form[data-product]");
+  const list = (DATA.suggestions || {})[f.dataset.product] || [];
+  const s = list[Number(b.dataset.suggest)];
+  if (!s) return;
+  if (s.field === "condition") f.querySelector(`input[name=condition][value="${s.value}"]`).checked = true;
+  else {
+    const inp = f.querySelector(`[name="${s.field}"]`);
+    if (!inp) return;
+    if (/^(want|avoid)_/.test(s.field)) {
+      const ws = inp.value.split(",").map((w) => w.trim()).filter(Boolean);
+      if (!ws.some((w) => w.toLowerCase() === String(s.value).toLowerCase())) ws.push(s.value);
+      inp.value = ws.join(", ");
+    } else inp.value = s.value;
+  }
+  // Hidden from now on (the morning run won't suggest it again once it's in your settings)
+  const box = b.closest(".sug");
+  b.closest(".s").remove();
+  if (!box.querySelector(".s")) box.remove();
+  s.used = true;
+  saveProduct(f, `${s.button}: saved, from tomorrow`);
 });
 
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });

@@ -22,9 +22,21 @@ GONE = re.compile(r"(this listing (is no longer|isn't) available|listing (has be
 LOGIN_WALL = re.compile(r"(log in to continue|you must log in|log into facebook)", re.I)
 
 
-def search_url(query: str, area: Area, radius_km: int) -> str:
+# Marketplace's own condition filter: "good or better" and "like new" both include brand new
+CONDITION = {"like_new": "new,used_like_new", "good": "new,used_like_new,used_good"}
+
+
+def search_url(query: str, area: Area, radius_km: int, product: Product | None = None) -> str:
     slug = area.facebook or area.name.lower().replace(" ", "")
-    return f"{BASE}/marketplace/{slug}/search?query={quote(query)}&radius={radius_km}&sortBy=creation_time_descend&exact=false"
+    url = f"{BASE}/marketplace/{slug}/search?query={quote(query)}&radius={radius_km}&sortBy=creation_time_descend&exact=false"
+    if product is not None:
+        if product.min_price:
+            url += f"&minPrice={int(product.min_price)}"
+        if product.max_price:
+            url += f"&maxPrice={int(product.max_price)}"
+        if product.condition in CONDITION:
+            url += "&itemCondition=" + quote(CONDITION[product.condition], safe="")
+    return url
 
 
 def parse_cards(cards: list[dict[str, Any]]) -> list[Listing]:
@@ -80,7 +92,7 @@ def parse_detail(listing: Listing, page: dict[str, Any]) -> Listing:
 
 class FacebookAdapter:
     name = "facebook"
-    max_queries_per_product = 1   # keep the number of page loads low
+    max_queries_per_product = 1   # keep the number of page loads low (plus one per wanted word, up to 3)
 
     def __init__(self, profile_dir: Path, radius_km: int = 50, headless: bool = True):
         # The browser opens on first use, so only the site being searched has a window open
@@ -100,7 +112,7 @@ class FacebookAdapter:
     def search(self, product: Product, query: str, area: Area) -> list[Listing]:
         if self.blocked:
             return []
-        self.b.goto(search_url(query, area, self.radius), wait_selector="a[href*='/marketplace/item/']")
+        self.b.goto(search_url(query, area, self.radius, product), wait_selector="a[href*='/marketplace/item/']")
         self._dismiss()
         self.b.scroll(2)
         self._dismiss()

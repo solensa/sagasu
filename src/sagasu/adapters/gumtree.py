@@ -19,12 +19,18 @@ BASE = "https://www.gumtree.com"
 ID_RE = re.compile(r"/p/[^?#]*?/(\d{6,})")
 
 
-def search_url(query: str, area: Area, distance_miles: int, category: str = "home-garden") -> str:
+def search_url(query: str, area: Area, distance_miles: int, category: str = "home-garden",
+               product: Product | None = None) -> str:
     # With "all", Gumtree guesses one narrow sub-category from the words (for example
     # "ladder shelf" becomes "Other Wardrobes, Shelving & Storage") and misses most ads.
-    return f"{BASE}/search?" + urlencode({
-        "search_category": category, "q": query, "search_location": area.gumtree or area.name,
-        "distance": distance_miles, "sort": "date"})
+    params = {"search_category": category, "q": query, "search_location": area.gumtree or area.name,
+              "distance": distance_miles, "sort": "date"}
+    # Gumtree filters by price but has no condition filter for furniture: condition is checked from the ad
+    if product is not None and product.min_price:
+        params["min_price"] = int(product.min_price)
+    if product is not None and product.max_price:
+        params["max_price"] = int(product.max_price)
+    return f"{BASE}/search?" + urlencode(params)
 
 
 def parse_cards(cards: list[dict[str, Any]]) -> list[Listing]:
@@ -139,7 +145,7 @@ class GumtreeAdapter:
             raise BrowserGone("Gumtree's bot check didn't clear")
 
     def search(self, product: Product, query: str, area: Area) -> list[Listing]:
-        self._get(search_url(query, area, self.distance, self.category))
+        self._get(search_url(query, area, self.distance, self.category, product))
         self._consent()
         self.b.scroll_until_stable("a[href*='/p/']", max_rounds=4)
         cards = self.b.cards("a[href*='/p/']")

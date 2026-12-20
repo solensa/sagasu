@@ -7,10 +7,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from . import dedupe, extract, matcher
+from . import dedupe, extract, matcher, prefs
 from . import photos as photos_mod
 from . import taste as taste_mod
-from .config import Config
+from .config import Area, Config, Product
 from .db import DB
 from .geo import Geocoder, haversine_km
 from .models import Listing
@@ -37,11 +37,20 @@ class RunStats:
     claude_usd: float = 0.0
 
 
+def searches(product: Product, max_queries: int) -> list[str]:
+    """The plain searches for a product, then one per wanted word (up to 3), e.g. "oak ladder shelf"."""
+    plain = product.queries[:max_queries]
+    base = product.queries[0]
+    extra = [f"{w} {base}" for w in product.search_words(3) if not matcher.has(w, matcher.norm(base))]
+    return list(dict.fromkeys(plain + extra))
+
+
 def nearest_area(l: Listing, cfg: Config) -> tuple[str, float] | None:
     if l.lat is None or l.lon is None:
         return None
     best = None
-    for a in cfg.areas:
+    p = cfg.product(l.product) if l.product else None
+    for a in (cfg.areas_for(p) if p else cfg.areas):
         if a.lat is None or a.lon is None:
             continue
         d = haversine_km(a.lat, a.lon, l.lat, l.lon)
@@ -55,7 +64,7 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
     found: dict[str, Listing] = {}
     for ad in adapters:
         n = 0
-        total = sum(len(p.queries[: ad.max_queries_per_product]) for p in cfg.products) * len(cfg.areas)
+        total = sum(len(searches(p, ad.max_queries_per_product)) * len(cfg.areas_for(p)) for p in cfg.products)
         log.info("%s: starting %d searches", ad.name, total)
         done = 0
         by_area: dict[str, dict[str, set[str]]] = {}
@@ -65,8 +74,8 @@ def collect(cfg: Config, adapters: list[Any], stats: RunStats) -> list[Listing]:
         # is ignoring the location
         same_as: dict[str, list] = {}
         for product in cfg.products:
-            for query in product.queries[: ad.max_queries_per_product]:
-                for area in cfg.areas:
+            for query in searches(product, ad.max_queries_per_product):
+                for area in cfg.areas_for(product):
                     if getattr(ad, "gone", False):
                         break
                     try:
@@ -134,8 +143,8 @@ def collect_more(cfg: Config, adapters: list[Any], products: list[str], stats: R
         if not hasattr(ad, "search_more") or getattr(ad, "gone", False) or getattr(ad, "blocked", False):
             continue
         for product in wanted:
-            for query in product.queries[: ad.max_queries_per_product]:
-                for area in cfg.areas:
+            for query in searches(product, ad.max_queries_per_product):
+                for area in cfg.areas_for(product):
                     try:
                         results = ad.search_more(product, query, area)
                     except Exception as e:
@@ -159,19 +168,20 @@ def match_and_place(cfg: Config, raw: list[Listing], geocoder: Geocoder | None) 
     """Keyword match (title first; descriptions come later for survivors), then distance."""
     # Match on keywords (title first; descriptions come later for survivors)
     candidates: list[Listing] = []
-    price_limits = {p.name: p.max_price for p in cfg.products if p.max_price}
-    over_limit = 0
+    left_out: dict[str, int] = {}
     for l in raw:
         m = matcher.best_product(l, cfg, hint=l.product)
         if m:
             l.product, l.score = m
-            limit = price_limits.get(l.product)
-            if limit and l.price is not None and l.price > limit:
-                over_limit += 1
+            # Settings the site couldn't filter (or ignored), checked from what the search page shows
+            ok, _, why = prefs.check(l, cfg.product(l.product))
+            if not ok:
+                for w in why:
+                    left_out[w] = left_out.get(w, 0) + 1
                 continue
             candidates.append(l)
-    if over_limit:
-        log.info("left out %d listings above your price limits", over_limit)
+    if left_out:
+        log.info("left out by your search settings: %s", ", ".join(f"{n} {w}" for w, n in left_out.items()))
 
     # 3. Distance: geocode the town or postcode, keep only listings inside an area's radius
     kept: list[Listing] = []
@@ -207,7 +217,6 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
         if db.get(lid) and st in ("shortlisted", "dismissed", "reported"):
             db.set_status(lid, st)
     taste_mod.record(db, statuses or {})
-    taste = taste_mod.from_db(db)
     taste_labels = taste_mod.labels(db)
 
     # 1. Collect
@@ -269,8 +278,10 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
 
     # 6. Details for the best new items: description, more photos, then dimensions, condition, brand, prices
     def appeal(l: Listing) -> float:
-        """Words and looks you've liked for this item, from your swipes."""
-        a = (taste.judge(l) or {}).get("nudge") or 0
+        """How well a find fits its product's settings (unknown size or condition sits lower), and how much
+        it looks like the finds you've liked for that product."""
+        p = cfg.product(l.product)
+        a = prefs.check(l, p)[1] if p else 0.0
         if photos:
             a += photos.judge(l) or 0
         return a
@@ -297,6 +308,13 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
         text = l.title + "\n" + l.description
         l.dims = extract.dimensions(text)
         l.condition_issues = extract.condition_issues(text)
+        ok, _, why = prefs.check(l, cfg.product(l.product))
+        if not ok:
+            # Fails a setting now the full ad is read (size, condition, an avoid word). Not dismissed, so a
+            # change of settings can bring it back
+            log.info("left out %s: %s", l.id, ", ".join(why))
+            db.save(l)
+            continue
         l.brand, l.brand_kind = extract.brand(text, cfg.brands)
         l.seller_stated = extract.seller_stated_price(text)
         if geocoder and l.postcode and l.distance_km is None:
@@ -336,7 +354,7 @@ def run(cfg: Config, db: DB, adapters: list[Any], geocoder: Geocoder | None,
         if l.distance_km is not None:
             s -= l.distance_km / 15
         s += min(len(l.images), 4) * 0.5
-        return s + appeal(l)        # words and looks you've tended to like or dismiss
+        return s + appeal(l)
 
     survivors.sort(key=rank, reverse=True)
     if lookup is not None:
@@ -378,7 +396,6 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
                    photos: "photos_mod.Photos | None" = None) -> dict[str, Any]:
     """Everything the phone page needs, as JSON."""
     shortlisted = db.by_status("shortlisted")
-    taste = taste_mod.from_db(db)
     # Finds from earlier days that this run saw again, so they are still listed
     earlier: list[Listing] = []
     if seen_since:
@@ -390,10 +407,13 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
             l = Listing.from_dict(json.loads(row["data"]))
             if l.area in areas:
                 earlier.append(l)
-        # Nearest first, nudged by the words you've tended to like or dismiss
+        # Settings the finds still fit (they may have changed since), nearest first, nudged by photo taste
+        def still_fits(l: Listing) -> bool:
+            p = cfg.product(l.product)
+            return p is not None and prefs.check(l, p)[0]
+        earlier = [l for l in earlier if still_fits(l)]
         earlier.sort(key=lambda l: (l.distance_km is None,
-                                    (l.distance_km or 0) / 15 - ((taste.judge(l) or {}).get("nudge") or 0)
-                                    - ((photos.judge(l) if photos else None) or 0)))
+                                    (l.distance_km or 0) / 15 - ((photos.judge(l) if photos else None) or 0)))
         earlier = pick_for_report(earlier, cfg, max_earlier)
     # Only shortlisted listings are ever marked sold, so these are former shortlist items
     sold = db.by_status("sold")[-10:]
@@ -402,7 +422,6 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
         d = l.to_dict()
         d["status"] = status
         d.pop("description", None)
-        d["taste"] = taste.judge(l)
         return d
 
     return {
@@ -413,10 +432,19 @@ def report_payload(db: DB, cfg: Config, todays: list[Listing], stats: RunStats, 
         "today": [card(l, "new") for l in todays],
         "earlier": [card(l, "reported") for l in earlier],
         "shortlist": [card(l, "shortlisted") for l in shortlisted] + [card(l, "sold") for l in sold],
-        "taste": dict(taste.summary(), photos=photos_mod.stats_for(photos)),
+        "taste": {"photos": photos_mod.stats_for(photos)},
+        "suggestions": prefs.suggestions(cfg, prefs.swiped_by_product(db, taste_mod.labels(db))),
         "searches": {
-            "products": [{"name": p.name, "prefer": p.prefer, "queries": p.queries, "max_price": p.max_price}
-                         for p in cfg.products],
+            "products": [product_settings(p) for p in cfg.products],
             "areas": [{"name": a.name, "radius_km": a.radius_km} for a in cfg.areas],
         },
     }
+
+
+def product_settings(p: Product) -> dict[str, Any]:
+    """A product's settings for the Searches screen."""
+    from .config import NUMBER_FIELDS, WORD_FIELDS
+    d: dict[str, Any] = {"name": p.name, "queries": p.queries, "condition": p.condition, "areas": p.areas}
+    d.update({k: getattr(p, k) for k in NUMBER_FIELDS})
+    d.update({k: getattr(p, k) for k in WORD_FIELDS})
+    return d
