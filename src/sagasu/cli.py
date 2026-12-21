@@ -186,12 +186,33 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def cmd_facebook_login(args: argparse.Namespace) -> int:
-    """Open a browser window so you can sign in to Facebook once; the login is kept for fallback runs."""
-    from .adapters.browser import Browser
-    b = Browser(HOME / "profiles" / "facebook-account", headless=False)
-    b.page.goto("https://www.facebook.com/marketplace/")
-    input("Sign in to Facebook in the window that opened, then press Enter here to save the login... ")
-    b.close()
+    """Open a browser window so you can sign in to Facebook once; the login is kept for fallback runs.
+
+    On a Mac this opens your normal Google Chrome (not one controlled by Sagasu) with Sagasu's own profile,
+    because Facebook's sign-in puzzle won't respond in a browser that a program is driving.
+    """
+    import subprocess
+    profile = HOME / "profiles" / "facebook-account"
+    profile.mkdir(parents=True, exist_ok=True)
+    chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    if sys.platform == "darwin" and Path(chrome).exists():
+        proc = subprocess.Popen([chrome, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check",
+                                 "--new-window", "https://www.facebook.com/marketplace/"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        input("A separate Chrome window opened. Sign in to Facebook there (puzzles and codes work as normal),\n"
+              "then quit that window (Cmd+Q while it's in front) and press Enter here... ")
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    else:
+        from .adapters.browser import Browser
+        b = Browser(profile, headless=False)
+        b.page.goto("https://www.facebook.com/marketplace/")
+        input("Sign in to Facebook in the window that opened, then press Enter here to save the login... ")
+        b.close()
     print("Saved. Sagasu will use this login only when the logged-out search returns too few listings.")
     return 0
 
