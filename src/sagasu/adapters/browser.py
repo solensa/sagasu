@@ -88,6 +88,10 @@ class Browser:
                                             # "unsupported command-line flag: --no-sandbox" banner.
                                             chromium_sandbox=sys.platform == "darwin")
         self._profile = profile_dir
+        if sys.platform == "darwin" and profile_dir.name == "facebook-account":
+            # This profile is signed in through normal Chrome (sagasu facebook-login), which locks its cookies
+            # with the Mac keychain; Playwright's default stand-in keychain couldn't read them
+            self._kwargs["ignore_default_args"] = ["--use-mock-keychain"]
         self.relaunches = 0
         try:
             self._launch()
